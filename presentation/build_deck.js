@@ -127,6 +127,13 @@ async function shot(file, crop) {
   return { data: "image/png;base64," + buf.toString("base64"), pw: meta.width, ph: meta.height, left: crop ? crop.left : 0, top: crop ? crop.top : 0 };
 }
 
+// A horizontal band of a screenshot, from top to bottom as fractions of its height.
+async function shotRegion(file, top, bottom) {
+  const meta = await sharp(path.join(SHOTS, file)).metadata();
+  const crop = { left: 0, top: Math.round(top * meta.height), width: meta.width, height: Math.round((bottom - top) * meta.height) };
+  return { ...(await shot(file, crop)), fullW: meta.width, fullH: meta.height };
+}
+
 // Dark rounded disc with an icon: the deck's recurring motif next to headings.
 async function iconDisc(slide, name, hex, x, y, d, label) {
   slide.addShape(S.OVAL, { x, y, w: d, h: d, fill: { color: hex === HEX.lt1 ? C.accent1 : schemeFor(hex), transparency: 82 }, line: { type: "none" }, objectName: `${label} icon disc` });
@@ -244,7 +251,8 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
     logs: await shot("05-logs.png", CROP_APP),
     envs: await shot("06-environments.png", CROP_APP),
     deploys: await shot("07-deploys.png", CROP_APP_TOAST),
-    rail: await shot("08-incidents.png"),
+    railOpen: await shotRegion("08-incidents.png", 0, 0.365),
+    railResolved: await shotRegion("08-incidents.png", 0.695, 1),
     vision: await shot("09-vision.png"),
   };
 
@@ -420,7 +428,7 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
   s = pres.addSlide({ masterName: "DP_STEP", sectionTitle: "How to use" });
   s.addText("Step 1 · Status tab", { placeholder: "kicker" });
   s.addText("Add the services you depend on", { placeholder: "title" });
-  let win = addWindow(s, img.add, M, 1.7, WIN_W, "localhost:3000", "Adding auth-service");
+  let win = addWindow(s, img.add, M, 1.7, WIN_W, "localhost:3000", "Adding orders-api");
   mark(s, win, MARKS.add[1], 1);
   mark(s, win, MARKS.add[2], 2);
   let end = instructions(s, [
@@ -428,7 +436,7 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
     { n: 2, head: "Click Add service", body: "DevPulse checks it straight away, then keeps its response time, uptime and last 30 checks." },
   ], COL_X, 1.85, COL_W);
   note(s, "Under the hood: the browser calls HealthChecker.add_service() in the Python engine directly. There is no endpoint in between.", COL_X, end + 0.1, COL_W, 0.8);
-  s.addNotes("Type a name and a URL and click Add service. In the demo we add auth-service, pointed at a host that doesn't exist, so we can watch DevPulse catch it.");
+  s.addNotes("Type a name and a URL and click Add service. In the demo we add orders-api, pointed at a host that doesn't exist, so we can watch DevPulse catch it.");
 
   // ── 8. Step 2 ───────────────────────────────────────
   s = pres.addSlide({ masterName: "DP_STEP", sectionTitle: "How to use" });
@@ -445,7 +453,7 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
     { n: 3, head: "An incident opens itself", body: "Critical when a service is down, warning when it's degraded." },
     { n: 4, head: "A summary confirms it", body: "Recovered services close their own incident on the next run." },
   ], COL_X, 1.85, COL_W);
-  s.addNotes("Run checks is the cross-language flow: browser to Node.js, Node.js to Python, and back. auth-service fails, its card turns red, incident #2 opens on its own, and the toast summarises what happened.");
+  s.addNotes("Run checks is the cross-language flow: browser to Node.js, Node.js to Python, and back. orders-api fails, its card turns red, incident #4 opens on its own naming Nishant's v0.9.0 deploy, and the toast summarises what happened.");
 
   // ── 9. Step 2: what you get ─────────────────────────
   s = pres.addSlide({ masterName: "DP_STEP", sectionTitle: "How to use" });
@@ -454,7 +462,7 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
   const incH = 4.1;
   const incW = (incH * img.incident.pw) / img.incident.ph;
   s.addShape(S.ROUNDED_RECTANGLE, { x: M, y: 1.8, w: incW + 0.6, h: incH + 0.5, rectRadius: 0.14, fill: { color: PANEL }, line: { color: MUTED, transparency: 80, width: 0.75 }, shadow: shadow(), objectName: "incident close-up panel" });
-  s.addImage({ data: img.incident.data, x: M + 0.3, y: 2.05, w: incW, h: incH, altText: "Incident for payments-api showing the last deploy before the failure", objectName: "incident close-up" });
+  s.addImage({ data: img.incident.data, x: M + 0.3, y: 2.05, w: incW, h: incH, altText: "Incident for checkout-api showing the last deploy before the failure", objectName: "incident close-up" });
   const incWin = { x: M + 0.3, y: 2.05, scale: incW / img.incident.pw, left: 0, top: 0 };
   mark(s, incWin, fracBox(CLOSEUPS.incident[1], img.incident), 1);
   s.addText("No digging through the deploy log", { x: 7.45, y: 1.95, w: W - M - 7.45, h: 0.5, fontSize: 22, bold: true, color: TEXT, margin: 0, isTextBox: true, objectName: "cause heading" });
@@ -472,24 +480,24 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
     }
   });
   s.addText("1", { x: 7.45, y: 5.65, w: 0.32, h: 0.32, fontSize: 13, bold: true, color: BG, align: "center", valign: "middle", margin: 0, shape: S.OVAL, fill: { color: C.accent4 }, objectName: "legend badge" });
-  s.addText("v4.2.0 shipped to production by Sneha, then payments-api went down.", { x: 7.95, y: 5.6, w: W - M - 7.95, h: 0.45, fontSize: 14, color: TEXT, margin: 0, valign: "middle", isTextBox: true, objectName: "legend text" });
-  s.addNotes("This is the part we're proudest of. The incident for payments-api already says v4.2.0 went to production right before it broke. That lookup happens in Node.js, against data in Python, through Graftcode.");
+  s.addText("v2.0.0 shipped to production by Nishant, then checkout-api went down.", { x: 7.95, y: 5.6, w: W - M - 7.95, h: 0.45, fontSize: 14, color: TEXT, margin: 0, valign: "middle", isTextBox: true, objectName: "legend text" });
+  s.addNotes("This is the part we're proudest of. The incident for checkout-api already says Nishant shipped v2.0.0 to production right before it broke. That lookup happens in Node.js, against data in Python, through Graftcode.");
 
   // ── 10. Step 3 ──────────────────────────────────────
   s = pres.addSlide({ masterName: "DP_STEP", sectionTitle: "How to use" });
   s.addText("Step 3 · Logs tab", { placeholder: "kicker" });
   s.addText("Find the errors behind the incident", { placeholder: "title" });
-  win = addWindow(s, img.logs, M, 1.7, WIN_W, "localhost:3000", "Logs filtered to errors matching timeout");
+  win = addWindow(s, img.logs, M, 1.7, WIN_W, "localhost:3000", "Logs filtered to errors matching payment");
   mark(s, win, MARKS.logs[1], 1);
   mark(s, win, MARKS.logs[2], 2);
   mark(s, win, MARKS.logs[3], 3, "l");
   end = instructions(s, [
     { n: 1, head: "Filter by severity", body: "Each line's severity is detected when logs are ingested." },
     { n: 2, head: "Search any word", body: "Matches are highlighted as you type." },
-    { n: 3, head: "Read the pattern", body: "Every timeout comes from payments-api or api-server." },
+    { n: 3, head: "Read the pattern", body: "Every payment error comes from checkout-api, including its own live health log." },
   ], COL_X, 1.85, COL_W);
   note(s, "Paste any log output into Ingest logs to add a new source.", COL_X, end + 0.1, COL_W, 0.5);
-  s.addNotes("Switch to Logs, filter to errors and search for timeout. The charge failures all come from payments-api, which matches the incident.");
+  s.addNotes("Switch to Logs, filter to errors and search for payment. The card processor failures all come from checkout-api, and the top lines are the stand-in service's own log, pasted in with Copy logs.");
 
   // ── 11. Step 4 ──────────────────────────────────────
   s = pres.addSlide({ masterName: "DP_STEP", sectionTitle: "How to use" });
@@ -500,8 +508,8 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
   mark(s, win, MARKS.envs[2], 2, "tr");
   mark(s, win, MARKS.envs[3], 3);
   end = instructions(s, [
-    { n: 1, head: "Show only what differs", body: "8 of 9 variables differ across development, staging and production." },
-    { n: 2, head: "Catch missing variables", body: "Production has no FEATURE_NEW_CHECKOUT, so the new checkout is off there.", lines: 3 },
+    { n: 1, head: "Show only what differs", body: "All 7 variables differ somewhere across development, staging and production." },
+    { n: 2, head: "Catch missing variables", body: "Production has no FEATURE_ONE_CLICK_PAY, so one-click pay is off there.", lines: 3 },
     { n: 3, head: "Secrets stay hidden", body: "Values are masked, but drift is still flagged." },
   ], COL_X, 1.85, COL_W);
   note(s, "Load any .env file under Load or replace an environment.", COL_X, end + 0.1, COL_W, 0.5);
@@ -517,37 +525,44 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
   mark(s, win, MARKS.deploys[3], 3, "l");
   mark(s, win, MARKS.deploys[4], 4);
   instructions(s, [
-    { n: 1, head: "Record a deploy", body: "Here: rolling payments-api back to v4.1.9." },
+    { n: 1, head: "Record a deploy", body: "Here: Inderjeet rolls checkout-api back to v1.9.4." },
     { n: 2, head: "See what's waiting", body: "Staging builds not yet in production are flagged." },
     { n: 3, head: "Full history", body: "Who shipped what, when, and why." },
     { n: 4, head: "Logged automatically", body: "The orchestrator also writes the deploy into the log stream." },
   ], COL_X, 1.85, COL_W);
-  s.addNotes("We roll payments-api back to v4.1.9. The deploy goes through the Node.js orchestrator, which records it in Python and adds a line to the logs, so the matrix, history and log stream all agree.");
+  s.addNotes("Inderjeet rolls checkout-api back to v1.9.4. The deploy goes through the Node.js orchestrator, which records it in Python and adds a line to the logs, so the matrix, history and log stream all agree.");
 
   // ── 13. Step 6 ──────────────────────────────────────
   s = pres.addSlide({ masterName: "DP_STEP", sectionTitle: "How to use" });
   s.addText("Step 6 · Incidents panel", { placeholder: "kicker" });
   s.addText("Resolve it and close the loop", { placeholder: "title" });
-  const railH = 5.0;
-  const railW = (railH * img.rail.pw) / img.rail.ph;
-  s.addImage({ data: img.rail.data, x: M + 0.4, y: 1.7, w: railW, h: railH, altText: "Incidents panel with two open incidents", objectName: "incidents panel" });
-  const railWin = { x: M + 0.4, y: 1.7, scale: railW / img.rail.pw, left: 0, top: 0 };
-  mark(s, railWin, fracBox(CLOSEUPS.rail[1], img.rail), 1);
-  mark(s, railWin, fracBox(CLOSEUPS.rail[2], img.rail), 2, "l");
-  mark(s, railWin, fracBox(CLOSEUPS.rail[3], img.rail), 3);
+  // The panel is too tall for one slide, so show its two real halves side by side.
+  const halfW = 3.3;
+  const pad = 0.2;
+  const openH = (halfW * img.railOpen.ph) / img.railOpen.pw;
+  const resolvedH = (halfW * img.railResolved.ph) / img.railResolved.pw;
+  const openX = M + pad;
+  const resolvedX = M + halfW + 2 * pad + 0.35 + pad;
+  [[M, openH], [resolvedX - pad, resolvedH]].forEach(([x, h], i) => {
+    s.addShape(S.ROUNDED_RECTANGLE, { x, y: 1.75 - pad, w: halfW + 2 * pad, h: h + 2 * pad, rectRadius: 0.14, fill: { color: PANEL }, line: { color: MUTED, transparency: 80, width: 0.75 }, shadow: shadow(), objectName: `incidents panel frame ${i + 1}` });
+  });
+  s.addImage({ data: img.railOpen.data, x: openX, y: 1.75, w: halfW, h: openH, altText: "Incidents panel: open orders-api incident with its Resolve button", objectName: "incidents panel, open" });
+  s.addImage({ data: img.railResolved.data, x: resolvedX, y: 1.75, w: halfW, h: resolvedH, altText: "Incidents panel: checkout-api incident under Recently resolved", objectName: "incidents panel, resolved" });
+  const openWin = { x: openX, y: 1.75, scale: halfW / img.railOpen.pw, left: 0, top: img.railOpen.top };
+  const resolvedWin = { x: resolvedX, y: 1.75, scale: halfW / img.railResolved.pw, left: 0, top: img.railResolved.top };
+  const railFull = { pw: img.railOpen.fullW, ph: img.railOpen.fullH };
+  mark(s, openWin, fracBox(CLOSEUPS.rail[1], railFull), 1);
+  mark(s, openWin, fracBox(CLOSEUPS.rail[2], railFull), 2, "l");
+  mark(s, openWin, fracBox(CLOSEUPS.rail[3], railFull), 3);
+  mark(s, resolvedWin, fracBox(CLOSEUPS.rail[4], railFull), 4, "tr");
+  const colX = resolvedX + halfW + pad + 0.45;
   instructions(s, [
     { n: 1, head: "Open incidents stay on every tab", body: "With severity, age, and whether DevPulse detected them itself." },
     { n: 2, head: "Resolve when it's fixed", body: "One click. The header counts update everywhere." },
     { n: 3, head: "Open one by hand", body: "Use New for problems a health check can't see." },
-  ], 6.2, 1.85, W - M - 6.2);
-  s.addText(
-    [
-      { text: "Or let it resolve itself. ", options: { bold: true, color: TEXT } },
-      { text: "When a failing service passes a check again, its auto-detected incident closes on the next run.", options: { color: MUTED } },
-    ],
-    { x: 6.2, y: 5.4, w: W - M - 6.2, h: 0.9, fontSize: 16, valign: "top", margin: 12, shape: S.ROUNDED_RECTANGLE, rectRadius: 0.1, fill: { color: C.accent2, transparency: 88 }, line: { color: C.accent2, transparency: 55, width: 0.75 }, objectName: "auto resolve callout" }
-  );
-  s.addNotes("With payments-api rolled back, resolve its incident. If the service had actually recovered, the next Run checks would have closed the incident on its own.");
+    { n: 4, head: "Or let it close itself", body: "After the rollback, checkout-api passed its next check and its incident closed on its own." },
+  ], colX, 1.85, W - M - colX);
+  s.addNotes("Live, click Healthy on the checkout-api control page, then Run checks: checkout-api turns green and its incident moves to Recently resolved by itself. Resolve the others by hand, or open one with New.");
 
   // ── 14. Vision and MCP ──────────────────────────────
   pres.addSection({ title: "Under the hood" });

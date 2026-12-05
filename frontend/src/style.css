@@ -275,6 +275,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
 .inc .btn { align-self: flex-start; margin-top: 8px; }
 .inc.resolved .inc-top b, .inc.resolved p, .inc.resolved .suspect-ref, .inc.resolved .suspect b { color: var(--muted); }
 .inc.resolved .dot { background: var(--raised); }
+.inc.resolved .inc-sev { color: var(--muted); }
 .empty { padding: 24px 12px; text-align: center; color: var(--muted); font-size: 13px; }
 .rail-divider { font-size: 13px; color: var(--muted); padding: 16px 0 4px; border-top: 1px solid var(--line); }
 

@@ -1,0 +1,31 @@
+services:
+  python-engine:
+    build: ./services/python-engine
+    container_name: devpulse_python
+    ports:
+      - "80:80"
+    volumes:
+      - devpulse-data:/data
+    restart: unless-stopped
+
+  node-orchestrator:
+    build: ./services/node-orchestrator
+    container_name: devpulse_node
+    ports:
+      - "81:80"
+    environment:
+      PYTHON_ENGINE_HTTP: http://python-engine:80
+      PYTHON_ENGINE_WS: ws://python-engine:80/ws
+    volumes:
+      - devpulse-data:/data
+    depends_on:
+      - python-engine
+    restart: unless-stopped
+
+volumes:
+  devpulse-data:
+
+# A fixed name so separately run services can join it and be checked by name.
+networks:
+  default:
+    name: devpulse

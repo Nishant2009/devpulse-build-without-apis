@@ -1,0 +1,6 @@
+{
+  "mcpServers": {
+    "devpulse-engine": { "type": "http", "url": "http://localhost:80/mcp" },
+    "devpulse-orchestrator": { "type": "http", "url": "http://localhost:81/mcp" }
+  }
+}

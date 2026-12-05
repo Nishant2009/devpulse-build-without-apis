@@ -30,11 +30,11 @@ To break it again, click **Down** (HTTP 503) or **Degraded** (HTTP 429) on the c
 | Cloudflare   | `https://www.cloudflare.com`               | up                                                |
 | orders-api   | `https://orders.devpulse.invalid/health`   | down, the address doesn't exist                   |
 | Not found    | `https://api.github.com/devpulse-not-here` | degraded, HTTP 404                                |
-| checkout-api | `http://checkout-api:8080/health`          | follows the control page (only if you removed it) |
+| checkout-api | `http://localhost:8090/health`             | follows the control page (only if you removed it) |
 
 Record the `orders-api` deploys in section 5 before you click **Run checks**, so its incident names the deploy.
 
-Checks run inside Docker, so `localhost` URLs won't work. For your own services use a public URL or a Docker service name.
+`localhost` URLs are checked on the machine running Docker, so the same link works in your browser. That reaches ports published on this machine, but not ones bound only to `127.0.0.1` (Vite's default, for example). Other options are a public URL, or a Docker service name on the `devpulse` network (like `http://checkout-api:8080/health`), which DevPulse can reach but your browser can't.
 
 ## 3. Logs tab
 

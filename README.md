@@ -42,7 +42,7 @@ To open the dashboard through a tunnel or another hostname, list it in `frontend
 
 Copy-paste values for every form, and a break-and-fix walkthrough, are in [DEMO-VALUES.md](DEMO-VALUES.md).
 
-The demo's `checkout-api` is a stand-in service kept outside this project, in `../devpulse-checkout-demo`, so DevPulse itself has no demo code in it. `demo.sh` starts it when that folder exists; switch its health at http://localhost:8090. DevPulse's Docker network is named `devpulse` so services like it can join and be checked by name.
+The demo's `checkout-api` is a stand-in service kept outside this project, in `../devpulse-checkout-demo`, so DevPulse itself has no demo code in it. `demo.sh` starts it when that folder exists; switch its health at http://localhost:8090. DevPulse's Docker network is named `devpulse` so services like it can join and be checked by name. A `localhost` URL is checked on the machine running Docker (through `host.docker.internal`), so the demo's services use `localhost` addresses that also open in your browser.
 
 ## Slides
 

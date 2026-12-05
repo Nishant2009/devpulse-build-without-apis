@@ -6,6 +6,11 @@ services:
       - "80:80"
     volumes:
       - devpulse-data:/data
+    # A localhost URL is checked on the machine running Docker, so dashboard links and checks agree.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      DEVPULSE_LOCALHOST_ALIAS: host.docker.internal
     restart: unless-stopped
 
   node-orchestrator:

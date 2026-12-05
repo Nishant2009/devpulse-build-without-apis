@@ -1,7 +1,9 @@
 import json
+import os
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -13,10 +15,28 @@ def _key(name: str) -> str:
     return name.strip().lower().replace(" ", "-")
 
 
+# Checks run inside a container, where "localhost" is the container itself. When this is set
+# (docker-compose.yml sets it to host.docker.internal), a localhost URL is checked on the machine
+# running Docker instead, so the same URL works in the dashboard's links and in the checks.
+LOCALHOST_ALIAS = os.environ.get("DEVPULSE_LOCALHOST_ALIAS", "").strip()
+_LOOPBACK = {"localhost", "127.0.0.1", "::1"}
+
+
+def _target(url: str) -> tuple[str, dict]:
+    headers = {"User-Agent": "DevPulse/1.0"}
+    parts = urllib.parse.urlsplit(url)
+    if not LOCALHOST_ALIAS or (parts.hostname or "").lower() not in _LOOPBACK:
+        return url, headers
+    headers["Host"] = parts.netloc  # keep "localhost:port", which local servers expect
+    netloc = LOCALHOST_ALIAS + (f":{parts.port}" if parts.port else "")
+    return urllib.parse.urlunsplit(parts._replace(netloc=netloc)), headers
+
+
 def _ping(url: str) -> dict:
     start = time.time()
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "DevPulse/1.0"})
+        target, headers = _target(url)
+        req = urllib.request.Request(target, headers=headers)
         with urllib.request.urlopen(req, timeout=8) as resp:
             code, status, error = resp.status, "up", ""
     except urllib.error.HTTPError as e:

@@ -44,9 +44,9 @@ for name, url in [
     ("Example site", "https://example.com"),
     ("GitHub API", "https://api.github.com"),
     ("Missing page", "https://api.github.com/devpulse-missing"),
-    ("checkout-api", "http://checkout-api:8080/health"),
-    ("Python engine", "http://python-engine/status"),
-    ("Node orchestrator", "http://node-orchestrator/status"),
+    ("checkout-api", "http://localhost:8090/health"),
+    ("Python engine", "http://localhost:80/status"),
+    ("Node orchestrator", "http://localhost:81/status"),
 ]:
     engine("add_service", name=name, url=url)
 

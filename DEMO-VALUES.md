@@ -60,24 +60,30 @@ Then filter to **Error** and search `inventory`, or `shard`.
 
 ## 4. Environments tab
 
-Load as `qa` to add a fourth environment:
+`demo.sh` loads nine variables. Six match in every environment, so ticking **Only drift** leaves three: `FEATURE_ONE_CLICK_PAY` (missing in production), `SENTRY_DSN` (only in production) and `STRIPE_SECRET_KEY` (differs everywhere, value hidden).
+
+Load as `qa` to add a fourth environment. Its flag is `false`, a new difference that shows up in the same row:
 
 ```
-DB_HOST=qa-db.internal
-DB_POOL_SIZE=8
+DB_HOST=postgres.internal
+DB_POOL_SIZE=10
 LOG_LEVEL=info
-PAYMENT_PROVIDER=sandbox
+PAYMENT_PROVIDER=stripe
+REDIS_URL=redis://cache.internal:6379
+REQUEST_TIMEOUT_MS=3000
 FEATURE_ONE_CLICK_PAY=false
 STRIPE_SECRET_KEY=sk_test_qa000
 ```
 
-Load as `production` to fix the missing flag. It replaces the current production config, and `FEATURE_ONE_CLICK_PAY` stops showing as missing:
+Load as `production` to fix the missing flag. It replaces the current production config, `FEATURE_ONE_CLICK_PAY` stops showing as missing, and the drift count drops from 3 to 2:
 
 ```
-DB_HOST=prod-db.internal
+DB_HOST=postgres.internal
 DB_POOL_SIZE=10
-LOG_LEVEL=warn
-PAYMENT_PROVIDER=live
+LOG_LEVEL=info
+PAYMENT_PROVIDER=stripe
+REDIS_URL=redis://cache.internal:6379
+REQUEST_TIMEOUT_MS=3000
 FEATURE_ONE_CLICK_PAY=true
 STRIPE_SECRET_KEY=sk_live_prod789
 SENTRY_DSN=https://sentry.io/42

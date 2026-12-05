@@ -66,16 +66,21 @@ engine("ingest", source="search-service", log_text="\n".join([
     "INFO indexed 1200 documents in 3.1s",
 ]))
 
-engine("set_env", environment="development", config_text="\n".join([
-    "DB_HOST=localhost", "DB_POOL_SIZE=5", "LOG_LEVEL=debug", "PAYMENT_PROVIDER=sandbox",
+# Most settings match in every environment (each runs in its own network, so a shared name like
+# postgres.internal reaches that environment's own database). Only three variables drift:
+# the one-click-pay flag is missing in production, Sentry is only set up in production, and the
+# Stripe key differs everywhere (masked as a secret).
+SHARED_CONFIG = [
+    "DB_HOST=postgres.internal", "DB_POOL_SIZE=10", "LOG_LEVEL=info", "PAYMENT_PROVIDER=stripe",
+    "REDIS_URL=redis://cache.internal:6379", "REQUEST_TIMEOUT_MS=3000",
+]
+engine("set_env", environment="development", config_text="\n".join(SHARED_CONFIG + [
     "FEATURE_ONE_CLICK_PAY=true", "STRIPE_SECRET_KEY=sk_test_dev123",
 ]))
-engine("set_env", environment="staging", config_text="\n".join([
-    "DB_HOST=staging-db.internal", "DB_POOL_SIZE=10", "LOG_LEVEL=info", "PAYMENT_PROVIDER=sandbox",
+engine("set_env", environment="staging", config_text="\n".join(SHARED_CONFIG + [
     "FEATURE_ONE_CLICK_PAY=true", "STRIPE_SECRET_KEY=sk_test_stg456",
 ]))
-engine("set_env", environment="production", config_text="\n".join([
-    "DB_HOST=prod-db.internal", "DB_POOL_SIZE=10", "LOG_LEVEL=warn", "PAYMENT_PROVIDER=live",
+engine("set_env", environment="production", config_text="\n".join(SHARED_CONFIG + [
     "STRIPE_SECRET_KEY=sk_live_prod789", "SENTRY_DSN=https://sentry.io/42",
 ]))
 

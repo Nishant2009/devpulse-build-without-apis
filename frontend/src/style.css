@@ -126,7 +126,31 @@ svg.i { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentCo
 
 /* ── Layout ──────────────────────────────── */
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 336px; gap: 24px; align-items: start; }
-.rail { position: sticky; top: 24px; }
+.rail { position: sticky; top: 24px; display: flex; flex-direction: column; gap: 16px; }
+
+/* ── Pulse, the mascot ───────────────────── */
+.card.pulse { --mood: var(--accent); display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 4px; align-items: center; padding: 8px 16px 8px 4px; overflow: hidden; }
+.pulse[data-mood="healthy"] { --mood: var(--up); }
+.pulse[data-mood="watch"] { --mood: var(--warn); }
+.pulse[data-mood="alarm"] { --mood: var(--down); border-color: var(--down-line); }
+.pulse-stage { position: relative; height: 168px; cursor: pointer; }
+.pulse-stage canvas { position: relative; z-index: 1; width: 100% !important; height: 100% !important; opacity: 0; transition: opacity 600ms var(--ease); }
+.pulse.ready .pulse-stage canvas { opacity: 1; }
+/* A soft pool of the mood colour under the robot's feet */
+.pulse-stage::after {
+  content: ""; position: absolute; left: 16%; right: 16%; bottom: 16px; height: 16px; border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--mood) 55%, transparent), transparent);
+  transition: background 600ms var(--ease);
+}
+.pulse.no-3d { grid-template-columns: 1fr; padding-left: 16px; }
+.pulse.no-3d .pulse-stage { display: none; }
+.pulse-say { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pulse-name { display: inline-flex; align-items: center; gap: 8px; font: 500 12px var(--mono); color: var(--muted); }
+.pulse-name::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--mood); transition: background 600ms var(--ease); }
+.pulse-line { font-size: 14px; line-height: 20px; font-weight: 500; color: var(--text); }
+.pulse-sub { font-size: 13px; line-height: 18px; color: var(--text-2); }
+.pulse-sub:empty { display: none; }
+.pulse.spoke .pulse-line, .pulse.spoke .pulse-sub { animation: rise 320ms var(--ease); }
 
 .tabs { display: flex; gap: 4px; margin-bottom: 20px; border-bottom: 1px solid var(--line); }
 .tab {
@@ -298,7 +322,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
 .count { margin-left: 8px; font: 400 13px var(--mono); color: var(--muted); }
 .count.hot { color: var(--down); }
 #form-incident { margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
-.incidents { display: flex; flex-direction: column; max-height: calc(100vh - 200px); overflow: auto; }
+.incidents { display: flex; flex-direction: column; max-height: max(260px, calc(100vh - 404px)); overflow: auto; }
 .inc { display: grid; grid-template-columns: 8px minmax(0, 1fr); column-gap: 12px; padding: 16px 0; border-top: 1px solid var(--line); }
 .inc:first-child { border-top: 0; padding-top: 4px; }
 .inc .dot { margin-top: 6px; }

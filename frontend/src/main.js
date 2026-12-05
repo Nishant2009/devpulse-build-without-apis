@@ -135,7 +135,11 @@ function ticks(history) {
   return `<svg class="ticks" viewBox="0 0 ${slots * step - (step - bar)} ${h}" preserveAspectRatio="none" role="img" aria-label="Last ${history.length} checks">${marks.join("")}</svg>`;
 }
 
+// Pulse, the 3D mascot, loads on its own so the dashboard never waits for it.
+const pulse = import("./pulse.js").then((m) => m.mountPulse($("#pulse"))).catch(() => null);
+
 function renderServices(board) {
+  pulse.then((p) => p?.react(board));
   const grid = $("#services");
   if (!board.length) {
     grid.innerHTML = `<div class="card empty">No services yet. Add a URL above to start monitoring it.</div>`;

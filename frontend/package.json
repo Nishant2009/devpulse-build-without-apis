@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@graft/npm-devpulse-orchestrator": "^1.0.0",
-    "@graft/pypi-devpulse-engine": "^1.0.0"
+    "@graft/pypi-devpulse-engine": "^1.0.0",
+    "three": "^0.170.0"
   }
 }

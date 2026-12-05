@@ -468,35 +468,10 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
       { x: cx - demoSlot / 2 + 0.15, y: 5.15, w: demoSlot - 0.3, h: 1.2, align: "center", valign: "top", margin: 0, paraSpaceAfter: 4, isTextBox: true, objectName: `demo step ${i + 1} text` }
     );
   });
-  s.addNotes("Switch to the dashboard at localhost:3000, with the checkout-api control page at localhost:8090 in another tab. 1) Status tab: checkout-api is red, and incident #3 on the right opened by itself. 2) Point at 'Last deploy before failure': v2.0.0 by Nishant. 3) Deploys tab: record checkout-api, production, v1.9.4, Inderjeet, 'Roll back new payment flow'. 4) Control page: click Healthy. Back in the dashboard click Run checks: the toast says it resolved #3 and the incident moves to Recently resolved. If anything fails, the backup slides after Thank you show the same steps.");
+  s.addNotes("Switch to the dashboard at localhost:3000, with the checkout-api control page at localhost:8090 in another tab. 1) Status tab: checkout-api is red, and incident #3 on the right opened by itself. 2) Point at 'Last deploy before failure': v2.0.0 by Nishant. 3) Deploys tab: record checkout-api, production, v1.9.4, Inderjeet, 'Roll back new payment flow'. 4) Control page: click Healthy. Back in the dashboard click Run checks: the toast says it resolved #3 and the incident moves to Recently resolved. (DevPulse also checks every minute, so it would close by itself; Run checks just saves the wait.) If anything fails, the backup slides after Thank you show the same steps.");
 
   pres.addSection({ title: "Close" });
-  // ── 7. Lessons ──────────────────────────────────────
-  s = pres.addSlide({ masterName: "DP_CONTENT", sectionTitle: "Close" });
-  s.addText("What we learned building on Graftcode", { placeholder: "title" });
-  const lessons = [
-    ["LuBug", HEX.accent3, "Default arguments were dropped", "The generated JavaScript client sent each parameter's default value, whatever the caller passed. Log filters silently did nothing.", "Public Python methods take no default values."],
-    ["LuKeyRound", HEX.accent4, "Registry IDs change on restart", "Without a project key, every gateway run publishes its packages under a new registry address.", "The Node.js container reads /registry at startup and installs the current package."],
-    ["LuBraces", HEX.accent5, "No dict in public signatures", "One public helper typed with dict blocked package generation for the whole module.", "Storage helpers are private; dashboard methods return JSON strings."],
-  ];
-  const lessonW = (CONTENT_W - 2 * 0.3) / 3;
-  for (const [i, [ic, hex, head, problem, fix]] of lessons.entries()) {
-    const x = M + i * (lessonW + 0.3);
-    s.addShape(S.ROUNDED_RECTANGLE, { x, y: 1.6, w: lessonW, h: 4.95, rectRadius: 0.12, fill: { color: PANEL }, line: { color: MUTED, transparency: 82, width: 0.75 }, shadow: shadow(), objectName: `${head} card` });
-    await iconDisc(s, ic, hex, x + 0.3, 1.85, 0.6, head);
-    s.addText(head, { x: x + 0.3, y: 2.6, w: lessonW - 0.6, h: 0.75, fontSize: 18, bold: true, color: TEXT, margin: 0, valign: "top", isTextBox: true, objectName: `${head} heading` });
-    s.addText(problem, { x: x + 0.3, y: 3.4, w: lessonW - 0.6, h: 1.4, fontSize: 14, color: MUTED, margin: 0, valign: "top", isTextBox: true, objectName: `${head} problem` });
-    s.addText(
-      [
-        { text: "What we did", options: { bold: true, color: schemeFor(hex), fontSize: 12, breakLine: true } },
-        { text: fix, options: { color: TEXT, fontSize: 14 } },
-      ],
-      { x: x + 0.3, y: 4.95, w: lessonW - 0.6, h: 1.4, margin: 0, valign: "top", paraSpaceAfter: 3, isTextBox: true, objectName: `${head} fix` }
-    );
-  }
-  s.addNotes("Three things we hit and worked around. The first is a bug in the JavaScript client generator: for a Python parameter with a default value, the generated call passes the default instead of the argument. Worth showing the Graftcode team.");
-
-  // ── 8. Thank you ────────────────────────────────────
+  // ── 7. Thank you ────────────────────────────────────
   s = pres.addSlide({ masterName: "DP_TITLE", sectionTitle: "Close" });
   {
     const h = 1.75, w = h * heroAspect;
@@ -534,11 +509,11 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
   s.addText(
     [
       { text: "Next: ", options: { bold: true, color: TEXT } },
-      { text: "scheduled checks · Slack and email alerts · login and access control", options: { color: MUTED } },
+      { text: "Slack and email alerts · login and access control", options: { color: MUTED } },
     ],
     { x: 6.75, y: 6.0, w: W - M - 6.75, h: 0.4, fontSize: 14, valign: "middle", margin: 0, isTextBox: true, objectName: "next steps" }
   );
-  s.addNotes("To sum up: incidents that explain themselves, two languages with no API code between them, and every method ready for AI agents. Next we'd add scheduled checks, alerts and login. The QR code opens the repo. Thanks, happy to take questions.");
+  s.addNotes("To sum up: incidents that explain themselves, two languages with no API code between them, and every method ready for AI agents. Next we'd add Slack and email alerts, and login. The QR code opens the repo. Thanks, happy to take questions.");
 
   // ── Backup: how to use ──────────────────────────────
   pres.addSection({ title: "Backup" });
@@ -584,7 +559,7 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
   mark(s, win, layoutPx(MARKS.run[3], img.run), 3, "l");
   mark(s, win, layoutPx(MARKS.run[4], img.run), 4);
   instructions(s, [
-    { n: 1, head: "Click Run checks", body: "The Node.js orchestrator has the Python engine check every service in parallel." },
+    { n: 1, head: "Click Run checks", body: "The Node.js orchestrator has the Python engine check every service in parallel. It also runs every minute on its own." },
     { n: 2, head: "Failures turn red", body: "With the error message and response history." },
     { n: 3, head: "An incident opens itself", body: "Critical when a service is down, warning when it's degraded." },
     { n: 4, head: "A summary confirms it", body: "Recovered services close their own incident on the next run." },
@@ -698,7 +673,7 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
     { n: 3, head: "Open one by hand", body: "Use New for problems a health check can't see." },
     { n: 4, head: "Or let it close itself", body: "After the rollback, checkout-api passed its next check and its incident closed on its own." },
   ], colX, 1.85, W - M - colX);
-  s.addNotes("Live, click Healthy on the checkout-api control page, then Run checks: checkout-api turns green and its incident moves to Recently resolved by itself. Resolve the others by hand, or open one with New.");
+  s.addNotes("Live, click Healthy on the checkout-api control page, then Run checks (or wait for the next scheduled check, at most a minute): checkout-api turns green and its incident moves to Recently resolved by itself. Resolve the others by hand, or open one with New.");
 
   // ── Backup: Vision and MCP ──────────────────────────
   s = pres.addSlide({ masterName: "DP_CONTENT", sectionTitle: "Backup" });

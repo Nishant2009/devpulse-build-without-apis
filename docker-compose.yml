@@ -16,6 +16,8 @@ services:
     environment:
       PYTHON_ENGINE_HTTP: http://python-engine:80
       PYTHON_ENGINE_WS: ws://python-engine:80/ws
+      # Seconds between scheduled health checks; 0 turns them off.
+      DEVPULSE_CHECK_INTERVAL: ${DEVPULSE_CHECK_INTERVAL:-60}
     volumes:
       - devpulse-data:/data
     depends_on:

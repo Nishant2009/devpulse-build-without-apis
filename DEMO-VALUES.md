@@ -15,9 +15,9 @@ The best minute of the demo: a real failure, a rollback and a recovery.
    | ------------ | ----------- | ------- | ----------- | -------------------------- |
    | checkout-api | production  | v1.9.4  | Inderjeet   | Roll back new payment flow |
 3. **http://localhost:8090:** click **Healthy**.
-4. **Status tab:** click **Run checks**. `checkout-api` turns green and its incident closes itself (the toast says *resolved #…*).
+4. **Status tab:** click **Run checks**. `checkout-api` turns green and its incident closes itself (the toast says *resolved #…*). Without the click, the scheduled check does the same within a minute.
 
-To break it again, click **Down** (HTTP 503) or **Degraded** (HTTP 429) on the control page, then **Run checks**.
+To break it again, click **Down** (HTTP 503) or **Degraded** (HTTP 429) on the control page, then **Run checks** or wait for the scheduled check.
 
 **Real logs:** on the control page click **Copy logs**, then paste them into **Logs → Ingest logs** with source `checkout-api`.
 

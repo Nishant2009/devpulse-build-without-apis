@@ -34,6 +34,8 @@ cd frontend && npm run dev        # http://localhost:3000
 - Python engine: `ws://localhost:80/ws` · Vision `http://localhost:80/GV` · MCP `http://localhost:80/mcp`
 - Node orchestrator: `ws://localhost:81/ws` · Vision `http://localhost:81/GV` · MCP `http://localhost:81/mcp`
 
+DevPulse checks every service once a minute on its own, and **Run checks** does it immediately. Set `DEVPULSE_CHECK_INTERVAL` (seconds, `0` turns it off) before `demo.sh` or `docker compose up` to change that. The dashboard refreshes every 15 seconds.
+
 Data lives in the `devpulse-data` Docker volume and survives rebuilds. `demo.sh` wipes it.
 
 To open the dashboard through a tunnel or another hostname, list it in `frontend/.env.local` (not committed): `DEVPULSE_ALLOWED_HOSTS=devpulse.example.com`. The page reaches both gateways through the dev server, so only port 3000 needs exposing.
@@ -79,6 +81,6 @@ const result = JSON.parse(await Ops.runChecks());
 2. **Add a service live**, e.g. `https://pypi.org`, then press **Run checks** and show the toast.
 3. **Logs tab.** Filter to errors, then search `payment`. The card-processor 502s all come from `checkout-api` v2.0.0.
 4. **Environments tab.** Tick *Only drift*: production is missing `FEATURE_ONE_CLICK_PAY`, `SENTRY_DSN` exists only in production, and the Stripe key differs everywhere without being shown.
-5. **Deploys tab.** `search-service` v1.4.0 is in staging but not production yet. Roll back: record `checkout-api`, production, `v1.9.4`, by Inderjeet. It appears in the matrix *and* in the log stream (the Node orchestrator wrote both through Python). Then click **Healthy** at http://localhost:8090 and **Run checks**: the incident closes itself.
+5. **Deploys tab.** `search-service` v1.4.0 is in staging but not production yet. Roll back: record `checkout-api`, production, `v1.9.4`, by Inderjeet. It appears in the matrix *and* in the log stream (the Node orchestrator wrote both through Python). Then click **Healthy** at http://localhost:8090 and **Run checks** (or wait for the next scheduled check, at most a minute): the incident closes itself.
 6. **Open `http://localhost:80/GV`.** Every method shows up with typed install commands for npm, pip, NuGet, Maven, gem and composer. Nothing was written to make that happen.
 7. **Optional:** with `.mcp.json`, ask Claude Code *"which services are down and what was deployed to them last?"* and it calls the same methods as tools.

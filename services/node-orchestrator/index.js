@@ -103,40 +103,54 @@ class IncidentManager {
   }
 }
 
-class Ops {
-  // Runs health checks in the Python engine, then opens incidents for failing services and
-  // resolves auto-opened ones that recovered. New incidents mention the service's latest deploy.
-  static async runChecks() {
-    const { HealthChecker, DeployTracker } = py();
-    await HealthChecker.checkAll();
-    const board = JSON.parse(await HealthChecker.statusBoard());
-    const deploys = JSON.parse(await DeployTracker.deployBoard());
+// Checks run one at a time: a scheduled run and a Run checks press queue behind each other
+// instead of sweeping every service twice at once.
+let checkQueue = Promise.resolve();
+function oneAtATime(task) {
+  const run = checkQueue.then(task, task);
+  checkQueue = run.catch(() => {});
+  return run;
+}
 
-    const db = load();
-    const opened = [];
-    const resolved = [];
-    for (const svc of board) {
-      const active = db.incidents.find((i) => i.service === svc.name && i.status !== "resolved" && i.auto);
-      const failing = svc.status === "down" || svc.status === "degraded";
-      if (failing && !active) {
-        const deploy = lastDeployFor(deploys, svc.name);
-        const detail = svc.error || `HTTP ${svc.code}`;
-        const incident = open(db, {
-          service: svc.name,
-          title: `${svc.name} is ${svc.status}`,
-          severity: svc.status === "down" ? "critical" : "warning",
-          description: `Health check failed: ${detail}`,
-          auto: true,
-          suspect: deploy && { version: deploy.version, environment: deploy.environment, by: deploy.deployed_by, at: deploy.timestamp },
-        });
-        opened.push(incident.id);
-      } else if (!failing && active) {
-        close(active, `Recovered: HTTP ${svc.code} in ${svc.response_ms}ms`);
-        resolved.push(active.id);
-      }
+// Runs health checks in the Python engine, then opens incidents for failing services and
+// resolves auto-opened ones that recovered. New incidents mention the service's latest deploy.
+async function checkServices() {
+  const { HealthChecker, DeployTracker } = py();
+  await HealthChecker.checkAll();
+  const board = JSON.parse(await HealthChecker.statusBoard());
+  const deploys = JSON.parse(await DeployTracker.deployBoard());
+
+  const db = load();
+  const opened = [];
+  const resolved = [];
+  for (const svc of board) {
+    const active = db.incidents.find((i) => i.service === svc.name && i.status !== "resolved" && i.auto);
+    const failing = svc.status === "down" || svc.status === "degraded";
+    if (failing && !active) {
+      const deploy = lastDeployFor(deploys, svc.name);
+      const detail = svc.error || `HTTP ${svc.code}`;
+      const incident = open(db, {
+        service: svc.name,
+        title: `${svc.name} is ${svc.status}`,
+        severity: svc.status === "down" ? "critical" : "warning",
+        description: `Health check failed: ${detail}`,
+        auto: true,
+        suspect: deploy && { version: deploy.version, environment: deploy.environment, by: deploy.deployed_by, at: deploy.timestamp },
+      });
+      opened.push(incident.id);
+    } else if (!failing && active) {
+      close(active, `Recovered: HTTP ${svc.code} in ${svc.response_ms}ms`);
+      resolved.push(active.id);
     }
-    save(db);
-    return JSON.stringify({ services: board, opened, resolved });
+  }
+  save(db);
+  return JSON.stringify({ services: board, opened, resolved });
+}
+
+class Ops {
+  // The Run checks button. The same workflow also runs on a timer (see scheduleChecks).
+  static async runChecks() {
+    return oneAtATime(checkServices);
   }
 
   // One call for the dashboard header: pulls from all four Python modules plus local incidents.
@@ -170,5 +184,31 @@ class Ops {
     return result;
   }
 }
+
+// Scheduled checks, so a failure is caught without anyone pressing Run checks.
+// DEVPULSE_CHECK_INTERVAL is in seconds; 0 turns the schedule off.
+const CHECK_INTERVAL = Number(process.env.DEVPULSE_CHECK_INTERVAL ?? 60);
+
+function scheduleChecks() {
+  if (!(CHECK_INTERVAL > 0) || globalThis.devpulseChecksScheduled) return;
+  globalThis.devpulseChecksScheduled = true;
+  const next = () => setTimeout(tick, CHECK_INTERVAL * 1000).unref?.();
+  async function tick() {
+    try {
+      const { opened, resolved } = JSON.parse(await Ops.runChecks());
+      if (opened.length || resolved.length) {
+        console.log(`scheduled check: opened [${opened.join(", ")}] resolved [${resolved.join(", ")}]`);
+      }
+    } catch (err) {
+      console.error(`scheduled check failed: ${err.message}`);
+    } finally {
+      next();
+    }
+  }
+  next();
+  console.log(`DevPulse checks every service every ${CHECK_INTERVAL}s`);
+}
+
+scheduleChecks();
 
 module.exports = { IncidentManager, Ops };

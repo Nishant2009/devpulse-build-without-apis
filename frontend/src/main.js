@@ -418,4 +418,6 @@ document.querySelector(".tabs").addEventListener("click", (e) => {
 });
 
 await Promise.allSettled([loadOverview(), loadServices(), loadIncidents()]);
-setInterval(() => Promise.allSettled([loadOverview(), loadIncidents()]), 30000);
+// The orchestrator also checks every service on a schedule, so keep the cards (and Pulse),
+// the header and the incidents current without a reload.
+setInterval(() => Promise.allSettled([loadOverview(), loadServices(), loadIncidents()]), 15000);

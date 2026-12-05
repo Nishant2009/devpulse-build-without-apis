@@ -1,10 +1,14 @@
 // Builds DevPulse.pptx from the screenshots in ./screenshots. Usage: npm run build
+const fs = require("fs");
 const path = require("path");
 const pptxgen = require("pptxgenjs");
 const sharp = require("sharp");
 const React = require("react");
 const ReactDOMServer = require("react-dom/server");
 const lu = require("react-icons/lu");
+const QRCode = require("qrcode");
+
+const REPO_URL = "https://github.com/Nishant2009/devpulse-build-without-apis";
 
 const SKILL_DIR =
   process.env.PPTX_SKILL_DIR ||
@@ -113,25 +117,37 @@ const shadow = () => ({ type: "outer", color: "000000", opacity: 0.45, blur: 14,
 async function icon(name, hex, size = 256) {
   const Comp = lu[name];
   if (!Comp) throw new Error(`unknown icon ${name}`);
-  const svg = ReactDOMServer.renderToStaticMarkup(React.createElement(Comp, { size, color: "#" + hex }));
-  const png = await sharp(Buffer.from(svg)).resize(size, size).png().toBuffer();
-  return "image/png;base64," + png.toString("base64");
+  const svg = ReactDOMServer.renderToStaticMarkup(React.createElement(Comp, { size, color: "#" + hex })).replaceAll("currentColor", "#" + hex);
+  return "image/svg+xml;base64," + Buffer.from(svg).toString("base64");
 }
 
+// Screenshots are captured at several times their 1600px layout width, so they stay sharp on
+// large screens. Crops are given in 1600px layout units and scaled to the capture.
 async function shot(file, crop) {
   const full = path.join(SHOTS, file);
-  let img = sharp(full);
-  if (crop) img = img.extract(crop);
-  const buf = await img.png().toBuffer();
-  const meta = crop || (await sharp(full).metadata());
-  return { data: "image/png;base64," + buf.toString("base64"), pw: meta.width, ph: meta.height, left: crop ? crop.left : 0, top: crop ? crop.top : 0 };
+  const meta = await sharp(full).metadata();
+  const k = meta.width / 1600;
+  const area = crop && { left: Math.round(crop.left * k), top: Math.round(crop.top * k), width: Math.round(crop.width * k), height: Math.round(crop.height * k) };
+  const img = area ? sharp(full).extract(area) : sharp(full);
+  const buf = await img.png({ compressionLevel: 9 }).toBuffer();
+  return {
+    data: "image/png;base64," + buf.toString("base64"),
+    pw: area ? area.width : meta.width, ph: area ? area.height : meta.height,
+    left: area ? area.left : 0, top: area ? area.top : 0,
+    fullW: meta.width, fullH: meta.height,
+  };
 }
+
+// Callouts on full-page captures are stored as fractions of the page width.
+const layoutPx = (frac, img) => frac.map((v) => v * img.fullW);
 
 // A horizontal band of a screenshot, from top to bottom as fractions of its height.
 async function shotRegion(file, top, bottom) {
-  const meta = await sharp(path.join(SHOTS, file)).metadata();
-  const crop = { left: 0, top: Math.round(top * meta.height), width: meta.width, height: Math.round((bottom - top) * meta.height) };
-  return { ...(await shot(file, crop)), fullW: meta.width, fullH: meta.height };
+  const full = path.join(SHOTS, file);
+  const meta = await sharp(full).metadata();
+  const area = { left: 0, top: Math.round(top * meta.height), width: meta.width, height: Math.round((bottom - top) * meta.height) };
+  const buf = await sharp(full).extract(area).png({ compressionLevel: 9 }).toBuffer();
+  return { data: "image/png;base64," + buf.toString("base64"), pw: area.width, ph: area.height, left: 0, top: area.top, fullW: meta.width, fullH: meta.height };
 }
 
 // Dark rounded disc with an icon: the deck's recurring motif next to headings.
@@ -171,6 +187,25 @@ function badge(slide, x, y, n, d = 0.3) {
   slide.addText(String(n), { x, y, w: d, h: d, fontSize: 13, bold: true, color: BG, align: "center", valign: "middle", margin: 0, isTextBox: true, objectName: `callout ${n} number` });
 }
 
+// pptxgenjs embeds each SVG with a placeholder PNG fallback when run under Node. PowerPoint
+// draws the SVG itself; apps without SVG support show the fallback, so render a real one.
+async function fillSvgFallbacks(file) {
+  const JSZip = require(require.resolve("jszip", { paths: [require.resolve("pptxgenjs")] }));
+  const zip = await JSZip.loadAsync(fs.readFileSync(file));
+  const svgs = Object.keys(zip.files).filter((n) => /^ppt\/media\/image-\d+-\d+\.svg$/.test(n));
+  for (const name of svgs) {
+    const [, slideNum, idx] = name.match(/image-(\d+)-(\d+)\.svg$/);
+    const fallback = `ppt/media/image-${slideNum}-${Number(idx) - 1}.png`;
+    if (!zip.files[fallback]) throw new Error(`no fallback found for ${name}`);
+    const svg = await zip.file(name).async("nodebuffer");
+    zip.file(fallback, await sharp(svg, { density: 300 }).resize({ width: 1200 }).png().toBuffer());
+  }
+  // Folder entries make some cloud viewers refuse the file; the zip only needs file entries.
+  for (const [name, entry] of Object.entries(zip.files)) if (entry.dir) delete zip.files[name];
+  fs.writeFileSync(file, await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
+  return svgs.length;
+}
+
 // Close-up callouts are stored as fractions of the element that was captured.
 const fracBox = ([a, b, c, d], img) => [a * img.pw, b * img.ph, c * img.pw, d * img.ph];
 
@@ -190,14 +225,14 @@ function mark(slide, win, [x1, y1, x2, y2], n, corner = "tl") {
   slide.addShape(S.ROUNDED_RECTANGLE, {
     x, y, w, h, rectRadius: 0.04,
     fill: { color: C.accent4, transparency: 100 }, line: { color: C.accent4, width: 2.25 },
-    objectName: `callout ${n} outline`,
+    objectName: `callout ${n ?? "highlight"} outline`,
   });
   const at = {
     tl: [x - 0.24, y - 0.24],
     tr: [x + w - 0.06, y - 0.24],
     l: [x - 0.36, y + h / 2 - 0.15],
   }[corner];
-  badge(slide, at[0], at[1], n);
+  if (n != null) badge(slide, at[0], at[1], n);
 }
 
 // Numbered instructions matching the callouts. Heights are estimated from text length.
@@ -247,7 +282,8 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
     dashboard: await shot("01-dashboard.png", CROP_APP),
     add: await shot("02-add-service.png", CROP_APP),
     run: await shot("03-run-checks.png", CROP_APP_TOAST),
-    incident: await shot("04-incident-closeup.png"),
+    // Trim the top edge: it carries the divider line of the row above.
+    incident: await shotRegion("04-incident-closeup.png", 0.04, 1),
     logs: await shot("05-logs.png", CROP_APP),
     envs: await shot("06-environments.png", CROP_APP),
     deploys: await shot("07-deploys.png", CROP_APP_TOAST),
@@ -255,6 +291,11 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
     railResolved: await shotRegion("08-incidents.png", 0.695, 1),
     vision: await shot("09-vision.png"),
   };
+  // 3D render of the DevPulse status monitor (Tripo3D model, rendered locally with a transparent background).
+  const heroFile = path.join(SHOTS, "hero-monitor.png");
+  const heroMeta = await sharp(heroFile).metadata();
+  const heroAspect = heroMeta.width / heroMeta.height;
+  const hero = async (height) => "image/png;base64," + (await sharp(heroFile).resize({ height }).png({ compressionLevel: 9 }).toBuffer()).toString("base64");
 
   // ── 1. Title ─────────────────────────────────────────
   pres.addSection({ title: "Pitch" });
@@ -263,7 +304,10 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
   s.addText("DevPulse", { placeholder: "title" });
   s.addText("Uptime, logs, config drift and deploys in one place. Built without writing a single API.", { placeholder: "body" });
   s.addText("Build Without APIs Hackathon · Graftcode · December 2026", { x: M, y: 5.6, w: 5.8, h: 0.35, fontSize: 14, color: MUTED, margin: 0, isTextBox: true, objectName: "event line" });
-  addWindow(s, img.dashboard, 6.75, 1.55, W - M - 6.75, "localhost:3000", "DevPulse dashboard");
+  {
+    const h = 5.5, w = h * heroAspect;
+    s.addImage({ data: await hero(heroMeta.height), x: (6.75 + W - M) / 2 - w / 2, y: (7.5 - h) / 2, w, h, altText: "DevPulse status monitor: a graphite stand with three rising bars", objectName: "hero monitor" });
+  }
   s.addNotes("DevPulse is one dashboard for the four things a dev team checks when something breaks: is it up, what failed in the logs, why environments differ, and what was deployed. It's two backends in two languages, wired together with Graftcode, with no REST API anywhere.");
 
   // ── 2. Problem ──────────────────────────────────────
@@ -294,29 +338,19 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
   );
   s.addNotes("When an alert fires, you jump between an uptime monitor, a log viewer, .env files and deploy history to piece together what happened. And building a tool that connects them normally means writing API plumbing between every part.");
 
-  // ── 3. Solution ─────────────────────────────────────
+  // ── 3. One screen, incidents that name their cause ──
   s = pres.addSlide({ masterName: "DP_CONTENT", sectionTitle: "Pitch" });
-  s.addText("DevPulse puts all four on one screen", { placeholder: "title" });
-  addWindow(s, img.dashboard, M, 1.6, 7.6, "localhost:3000", "Status tab");
-  const features = [
-    ["LuActivity", HEX.accent2, "Status", "Live checks, response times and uptime history"],
-    ["LuFileText", HEX.accent3, "Logs", "Severity detection, filters and search"],
-    ["LuSlidersHorizontal", HEX.accent4, "Environments", "Drift and missing variables, secrets masked"],
-    ["LuRocket", HEX.accent5, "Deploys", "What's live where, and the full history"],
-    ["LuSiren", HEX.accent1, "Incidents", "Opened automatically, linked to the last deploy"],
-  ];
-  for (const [i, [ic, hex, name, desc]] of features.entries()) {
-    const y = 1.7 + i * 0.98;
-    await iconDisc(s, ic, hex, 8.75, y, 0.6, name);
-    s.addText(
-      [
-        { text: name, options: { bold: true, color: TEXT, fontSize: 18, breakLine: true } },
-        { text: desc, options: { color: MUTED, fontSize: 14 } },
-      ],
-      { x: 9.55, y: y - 0.05, w: W - M - 9.55, h: 0.85, valign: "top", margin: 0, isTextBox: true, objectName: `${name} feature` }
-    );
-  }
-  s.addNotes("Four tabs answer the four questions, and an incident panel ties them together. When a service fails a check, DevPulse opens an incident itself and names the deploy most likely to have caused it.");
+  s.addText("One screen, and incidents that name their cause", { placeholder: "title" });
+  s.addText("Uptime, logs, config drift and deploys side by side. Failing checks open an incident that names the last deploy.", { x: M, y: 1.3, w: CONTENT_W, h: 0.45, fontSize: 16, color: MUTED, margin: 0, valign: "top", isTextBox: true, objectName: "one screen subtitle" });
+  addWindow(s, img.dashboard, M, 1.95, 7.2, "localhost:3000", "DevPulse dashboard");
+  const zoomW = 4.6;
+  const zoomH = (zoomW * img.incident.ph) / img.incident.pw;
+  const zoomX = 7.4;
+  const zoomY = 2.3;
+  s.addShape(S.ROUNDED_RECTANGLE, { x: zoomX - 0.25, y: zoomY - 0.25, w: zoomW + 0.5, h: zoomH + 0.5, rectRadius: 0.14, fill: { color: PANEL }, line: { color: MUTED, transparency: 70, width: 0.75 }, shadow: { type: "outer", color: "000000", opacity: 0.6, blur: 20, offset: 6, angle: 90 }, objectName: "incident zoom panel" });
+  s.addImage({ data: img.incident.data, x: zoomX, y: zoomY, w: zoomW, h: zoomH, altText: "checkout-api incident naming the last deploy before the failure", objectName: "incident zoom" });
+  mark(s, { x: zoomX, y: zoomY, scale: zoomW / img.incident.pw, left: 0, top: img.incident.top }, fracBox(CLOSEUPS.incident[1], { pw: img.incident.fullW, ph: img.incident.fullH }), null);
+  s.addNotes("This is the whole product on one screen: four tabs for the four questions, and an incident panel on the right. The detail is the part we're proudest of. When checkout-api failed its health check, DevPulse looked up its last deploy and wrote it into the incident: v2.0.0, shipped to production by Nishant. Whoever is on call starts with a suspect, not a blank page.");
 
   // ── 4. Architecture ─────────────────────────────────
   s = pres.addSlide({ masterName: "DP_CONTENT", sectionTitle: "Pitch" });
@@ -404,11 +438,108 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
   });
   s.addNotes("Left is real code from the Python engine: a plain class with typed static methods, no framework. Right is how the Node.js service calls it, after installing the generated Graft package. Method names become camelCase in JavaScript. Nothing in the bottom row exists in the repo.");
 
-  // ── 6. Section: how to use ──────────────────────────
-  pres.addSection({ title: "How to use" });
-  s = pres.addSlide({ masterName: "DP_SECTION", sectionTitle: "How to use" });
-  s.addText("How to use DevPulse", { placeholder: "title" });
-  s.addText("Six steps, from adding a service to closing the incident", { placeholder: "body" });
+  // ── 6. Live demo ────────────────────────────────────
+  pres.addSection({ title: "Demo" });
+  s = pres.addSlide({ masterName: "DP_SECTION", sectionTitle: "Demo" });
+  s.addText("Live demo", { placeholder: "title" });
+  s.addText("Break checkout-api, watch DevPulse explain it, then fix it", { placeholder: "body" });
+  const demoSteps = [
+    ["It's down", "checkout-api is red and an incident has opened by itself"],
+    ["It names the cause", "Last deploy before failure: v2.0.0 by Nishant"],
+    ["Roll back", "Inderjeet records v1.9.4 to production"],
+    ["It closes itself", "Healthy, then Run checks: the incident resolves on its own"],
+  ];
+  const demoSlot = CONTENT_W / demoSteps.length;
+  s.addShape(S.LINE, { x: M + demoSlot / 2, y: 4.65, w: demoSlot * (demoSteps.length - 1), h: 0, line: { color: MUTED, transparency: 60, width: 1.5 }, objectName: "demo steps line" });
+  demoSteps.forEach(([head, body], i) => {
+    const cx = M + demoSlot * i + demoSlot / 2;
+    s.addShape(S.OVAL, { x: cx - 0.35, y: 4.3, w: 0.7, h: 0.7, fill: { color: C.accent4 }, line: { color: BG, width: 3 }, objectName: `demo step ${i + 1} circle` });
+    s.addText(String(i + 1), { x: cx - 0.35, y: 4.3, w: 0.7, h: 0.7, fontSize: 22, bold: true, color: BG, align: "center", valign: "middle", margin: 0, isTextBox: true, objectName: `demo step ${i + 1} number` });
+    s.addText(
+      [
+        { text: head, options: { bold: true, color: TEXT, fontSize: 18, breakLine: true } },
+        { text: body, options: { color: MUTED, fontSize: 14 } },
+      ],
+      { x: cx - demoSlot / 2 + 0.15, y: 5.15, w: demoSlot - 0.3, h: 1.2, align: "center", valign: "top", margin: 0, paraSpaceAfter: 4, isTextBox: true, objectName: `demo step ${i + 1} text` }
+    );
+  });
+  s.addNotes("Switch to the dashboard at localhost:3000, with the checkout-api control page at localhost:8090 in another tab. 1) Status tab: checkout-api is red, and incident #3 on the right opened by itself. 2) Point at 'Last deploy before failure': v2.0.0 by Nishant. 3) Deploys tab: record checkout-api, production, v1.9.4, Inderjeet, 'Roll back new payment flow'. 4) Control page: click Healthy. Back in the dashboard click Run checks: the toast says it resolved #3 and the incident moves to Recently resolved. If anything fails, the backup slides after Thank you show the same steps.");
+
+  pres.addSection({ title: "Close" });
+  // ── 7. Lessons ──────────────────────────────────────
+  s = pres.addSlide({ masterName: "DP_CONTENT", sectionTitle: "Close" });
+  s.addText("What we learned building on Graftcode", { placeholder: "title" });
+  const lessons = [
+    ["LuBug", HEX.accent3, "Default arguments were dropped", "The generated JavaScript client sent each parameter's default value, whatever the caller passed. Log filters silently did nothing.", "Public Python methods take no default values."],
+    ["LuKeyRound", HEX.accent4, "Registry IDs change on restart", "Without a project key, every gateway run publishes its packages under a new registry address.", "The Node.js container reads /registry at startup and installs the current package."],
+    ["LuBraces", HEX.accent5, "No dict in public signatures", "One public helper typed with dict blocked package generation for the whole module.", "Storage helpers are private; dashboard methods return JSON strings."],
+  ];
+  const lessonW = (CONTENT_W - 2 * 0.3) / 3;
+  for (const [i, [ic, hex, head, problem, fix]] of lessons.entries()) {
+    const x = M + i * (lessonW + 0.3);
+    s.addShape(S.ROUNDED_RECTANGLE, { x, y: 1.6, w: lessonW, h: 4.95, rectRadius: 0.12, fill: { color: PANEL }, line: { color: MUTED, transparency: 82, width: 0.75 }, shadow: shadow(), objectName: `${head} card` });
+    await iconDisc(s, ic, hex, x + 0.3, 1.85, 0.6, head);
+    s.addText(head, { x: x + 0.3, y: 2.6, w: lessonW - 0.6, h: 0.75, fontSize: 18, bold: true, color: TEXT, margin: 0, valign: "top", isTextBox: true, objectName: `${head} heading` });
+    s.addText(problem, { x: x + 0.3, y: 3.4, w: lessonW - 0.6, h: 1.4, fontSize: 14, color: MUTED, margin: 0, valign: "top", isTextBox: true, objectName: `${head} problem` });
+    s.addText(
+      [
+        { text: "What we did", options: { bold: true, color: schemeFor(hex), fontSize: 12, breakLine: true } },
+        { text: fix, options: { color: TEXT, fontSize: 14 } },
+      ],
+      { x: x + 0.3, y: 4.95, w: lessonW - 0.6, h: 1.4, margin: 0, valign: "top", paraSpaceAfter: 3, isTextBox: true, objectName: `${head} fix` }
+    );
+  }
+  s.addNotes("Three things we hit and worked around. The first is a bug in the JavaScript client generator: for a Python parameter with a default value, the generated call passes the default instead of the argument. Worth showing the Graftcode team.");
+
+  // ── 8. Thank you ────────────────────────────────────
+  s = pres.addSlide({ masterName: "DP_TITLE", sectionTitle: "Close" });
+  {
+    const h = 1.75, w = h * heroAspect;
+    s.addImage({ data: await hero(1000), x: M - 0.05, y: 0.45, w, h, altText: "DevPulse status monitor", objectName: "hero monitor small" });
+  }
+  s.addText("Thank you", { placeholder: "title" });
+  s.addText("DevPulse: one screen for uptime, logs, config and deploys. Questions welcome.", { placeholder: "body" });
+  const qr = await QRCode.toString(REPO_URL, { type: "svg", width: 1200, margin: 2, errorCorrectionLevel: "M", color: { dark: "#141415", light: "#FFFFFF" } });
+  s.addImage({ data: "image/svg+xml;base64," + Buffer.from(qr).toString("base64"), x: M, y: 5.2, w: 1.45, h: 1.45, altText: `QR code for ${REPO_URL}`, objectName: "repo QR code" });
+  s.addText(
+    [
+      { text: "Scan for the code", options: { fontSize: 12, color: MUTED, breakLine: true } },
+      { text: "github.com/Nishant2009/", options: { fontFace: CODE_FONT, fontSize: 13, color: C.accent1, breakLine: true } },
+      { text: "devpulse-build-without-apis", options: { fontFace: CODE_FONT, fontSize: 13, color: C.accent1 } },
+    ],
+    { x: M + 1.7, y: 5.3, w: 3.9, h: 1.2, valign: "middle", margin: 0, paraSpaceAfter: 2, isTextBox: true, objectName: "repo link" }
+  );
+  const takeaways = [
+    ["Incidents that explain themselves", "Failures open incidents automatically, naming the last deploy."],
+    ["Two languages, zero API code", "Python and Node.js call each other's methods through Graftcode."],
+    ["Ready for AI agents", "All 35 methods are MCP tools with no extra code."],
+  ];
+  for (const [i, [head, body]] of takeaways.entries()) {
+    const y = 1.55 + i * 1.45;
+    s.addShape(S.ROUNDED_RECTANGLE, { x: 6.75, y, w: W - M - 6.75, h: 1.2, rectRadius: 0.12, fill: { color: PANEL }, line: { color: MUTED, transparency: 82, width: 0.75 }, shadow: shadow(), objectName: `takeaway ${i + 1} card` });
+    s.addImage({ data: await icon("LuCircleCheck", HEX.accent2), x: 7.0, y: y + 0.35, w: 0.5, h: 0.5, altText: "check", objectName: `takeaway ${i + 1} check` });
+    s.addText(
+      [
+        { text: head, options: { bold: true, color: TEXT, fontSize: 18, breakLine: true } },
+        { text: body, options: { color: MUTED, fontSize: 14 } },
+      ],
+      { x: 7.75, y: y + 0.12, w: W - M - 7.75 - 0.25, h: 0.95, valign: "middle", margin: 0, isTextBox: true, objectName: `takeaway ${i + 1} text` }
+    );
+  }
+  s.addText(
+    [
+      { text: "Next: ", options: { bold: true, color: TEXT } },
+      { text: "scheduled checks · Slack and email alerts · login and access control", options: { color: MUTED } },
+    ],
+    { x: 6.75, y: 6.0, w: W - M - 6.75, h: 0.4, fontSize: 14, valign: "middle", margin: 0, isTextBox: true, objectName: "next steps" }
+  );
+  s.addNotes("To sum up: incidents that explain themselves, two languages with no API code between them, and every method ready for AI agents. Next we'd add scheduled checks, alerts and login. The QR code opens the repo. Thanks, happy to take questions.");
+
+  // ── Backup: how to use ──────────────────────────────
+  pres.addSection({ title: "Backup" });
+  s = pres.addSlide({ masterName: "DP_SECTION", sectionTitle: "Backup" });
+  s.addText("Backup: how to use DevPulse", { placeholder: "title" });
+  s.addText("If the live demo cannot run: the same story in six steps, with screenshots", { placeholder: "body" });
   const stepsRow = ["Add services", "Run checks", "Read the logs", "Compare environments", "Track deploys", "Resolve"];
   const slot = CONTENT_W / stepsRow.length;
   s.addShape(S.LINE, { x: M + slot / 2, y: 4.85, w: slot * (stepsRow.length - 1), h: 0, line: { color: MUTED, transparency: 60, width: 1.5 }, objectName: "steps line" });
@@ -418,19 +549,19 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
     s.addText(String(i + 1), { x: cx - 0.35, y: 4.5, w: 0.7, h: 0.7, fontSize: 22, bold: true, color: BG, align: "center", valign: "middle", margin: 0, isTextBox: true, objectName: `step ${i + 1} number` });
     s.addText(label, { x: cx - slot / 2 + 0.05, y: 5.35, w: slot - 0.1, h: 0.7, fontSize: 16, bold: true, color: TEXT, align: "center", valign: "top", margin: 0, isTextBox: true, objectName: `step ${i + 1} label` });
   });
-  s.addNotes("Here is the same flow you'd follow during a real incident, using the demo data: a payments service that broke after a deploy.");
+  s.addNotes("Backup slides. Use them if the live demo cannot run, or during questions.");
 
   const WIN_W = 7.75;
   const COL_X = M + WIN_W + 0.45;
   const COL_W = W - M - COL_X;
 
-  // ── 7. Step 1 ───────────────────────────────────────
-  s = pres.addSlide({ masterName: "DP_STEP", sectionTitle: "How to use" });
+  // ── Backup: step 1 ──────────────────────────────
+  s = pres.addSlide({ masterName: "DP_STEP", sectionTitle: "Backup" });
   s.addText("Step 1 · Status tab", { placeholder: "kicker" });
   s.addText("Add the services you depend on", { placeholder: "title" });
   let win = addWindow(s, img.add, M, 1.7, WIN_W, "localhost:3000", "Adding orders-api");
-  mark(s, win, MARKS.add[1], 1);
-  mark(s, win, MARKS.add[2], 2);
+  mark(s, win, layoutPx(MARKS.add[1], img.add), 1);
+  mark(s, win, layoutPx(MARKS.add[2], img.add), 2);
   let end = instructions(s, [
     { n: 1, head: "Name it, paste its URL", body: "Any http or https endpoint. A /health route works best." },
     { n: 2, head: "Click Add service", body: "DevPulse checks it straight away, then keeps its response time, uptime and last 30 checks." },
@@ -438,15 +569,15 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
   note(s, "Under the hood: the browser calls HealthChecker.add_service() in the Python engine directly. There is no endpoint in between.", COL_X, end + 0.1, COL_W, 0.8);
   s.addNotes("Type a name and a URL and click Add service. In the demo we add orders-api, pointed at a host that doesn't exist, so we can watch DevPulse catch it.");
 
-  // ── 8. Step 2 ───────────────────────────────────────
-  s = pres.addSlide({ masterName: "DP_STEP", sectionTitle: "How to use" });
+  // ── Backup: step 2 ──────────────────────────────
+  s = pres.addSlide({ masterName: "DP_STEP", sectionTitle: "Backup" });
   s.addText("Step 2 · Status tab", { placeholder: "kicker" });
   s.addText("Run checks: failures open incidents", { placeholder: "title" });
   win = addWindow(s, img.run, M, 1.7, WIN_W, "localhost:3000", "After Run checks");
-  mark(s, win, MARKS.run[1], 1);
-  mark(s, win, MARKS.run[2], 2);
-  mark(s, win, MARKS.run[3], 3, "l");
-  mark(s, win, MARKS.run[4], 4);
+  mark(s, win, layoutPx(MARKS.run[1], img.run), 1);
+  mark(s, win, layoutPx(MARKS.run[2], img.run), 2);
+  mark(s, win, layoutPx(MARKS.run[3], img.run), 3, "l");
+  mark(s, win, layoutPx(MARKS.run[4], img.run), 4);
   instructions(s, [
     { n: 1, head: "Click Run checks", body: "The Node.js orchestrator has the Python engine check every service in parallel." },
     { n: 2, head: "Failures turn red", body: "With the error message and response history." },
@@ -455,16 +586,16 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
   ], COL_X, 1.85, COL_W);
   s.addNotes("Run checks is the cross-language flow: browser to Node.js, Node.js to Python, and back. orders-api fails, its card turns red, incident #4 opens on its own naming Nishant's v0.9.0 deploy, and the toast summarises what happened.");
 
-  // ── 9. Step 2: what you get ─────────────────────────
-  s = pres.addSlide({ masterName: "DP_STEP", sectionTitle: "How to use" });
+  // ── Backup: step 2, what you get ────────────────────
+  s = pres.addSlide({ masterName: "DP_STEP", sectionTitle: "Backup" });
   s.addText("Step 2 · What you get", { placeholder: "kicker" });
   s.addText("Every incident names its likely cause", { placeholder: "title" });
   const incH = 4.1;
   const incW = (incH * img.incident.pw) / img.incident.ph;
   s.addShape(S.ROUNDED_RECTANGLE, { x: M, y: 1.8, w: incW + 0.6, h: incH + 0.5, rectRadius: 0.14, fill: { color: PANEL }, line: { color: MUTED, transparency: 80, width: 0.75 }, shadow: shadow(), objectName: "incident close-up panel" });
   s.addImage({ data: img.incident.data, x: M + 0.3, y: 2.05, w: incW, h: incH, altText: "Incident for checkout-api showing the last deploy before the failure", objectName: "incident close-up" });
-  const incWin = { x: M + 0.3, y: 2.05, scale: incW / img.incident.pw, left: 0, top: 0 };
-  mark(s, incWin, fracBox(CLOSEUPS.incident[1], img.incident), 1);
+  const incWin = { x: M + 0.3, y: 2.05, scale: incW / img.incident.pw, left: 0, top: img.incident.top };
+  mark(s, incWin, fracBox(CLOSEUPS.incident[1], { pw: img.incident.fullW, ph: img.incident.fullH }), 1);
   s.addText("No digging through the deploy log", { x: 7.45, y: 1.95, w: W - M - 7.45, h: 0.5, fontSize: 22, bold: true, color: TEXT, margin: 0, isTextBox: true, objectName: "cause heading" });
   s.addText(
     "When a check fails, the Node.js orchestrator asks the Python engine for that service's latest deploy and writes it into the incident. Whoever is on call starts with a suspect instead of a blank page.",
@@ -483,14 +614,14 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
   s.addText("v2.0.0 shipped to production by Nishant, then checkout-api went down.", { x: 7.95, y: 5.6, w: W - M - 7.95, h: 0.45, fontSize: 14, color: TEXT, margin: 0, valign: "middle", isTextBox: true, objectName: "legend text" });
   s.addNotes("This is the part we're proudest of. The incident for checkout-api already says Nishant shipped v2.0.0 to production right before it broke. That lookup happens in Node.js, against data in Python, through Graftcode.");
 
-  // ── 10. Step 3 ──────────────────────────────────────
-  s = pres.addSlide({ masterName: "DP_STEP", sectionTitle: "How to use" });
+  // ── Backup: step 3 ──────────────────────────────
+  s = pres.addSlide({ masterName: "DP_STEP", sectionTitle: "Backup" });
   s.addText("Step 3 · Logs tab", { placeholder: "kicker" });
   s.addText("Find the errors behind the incident", { placeholder: "title" });
   win = addWindow(s, img.logs, M, 1.7, WIN_W, "localhost:3000", "Logs filtered to errors matching payment");
-  mark(s, win, MARKS.logs[1], 1);
-  mark(s, win, MARKS.logs[2], 2);
-  mark(s, win, MARKS.logs[3], 3, "l");
+  mark(s, win, layoutPx(MARKS.logs[1], img.logs), 1);
+  mark(s, win, layoutPx(MARKS.logs[2], img.logs), 2);
+  mark(s, win, layoutPx(MARKS.logs[3], img.logs), 3, "l");
   end = instructions(s, [
     { n: 1, head: "Filter by severity", body: "Each line's severity is detected when logs are ingested." },
     { n: 2, head: "Search any word", body: "Matches are highlighted as you type." },
@@ -499,14 +630,14 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
   note(s, "Paste any log output into Ingest logs to add a new source.", COL_X, end + 0.1, COL_W, 0.5);
   s.addNotes("Switch to Logs, filter to errors and search for payment. The card processor failures all come from checkout-api, and the top lines are the stand-in service's own log, pasted in with Copy logs.");
 
-  // ── 11. Step 4 ──────────────────────────────────────
-  s = pres.addSlide({ masterName: "DP_STEP", sectionTitle: "How to use" });
+  // ── Backup: step 4 ──────────────────────────────
+  s = pres.addSlide({ masterName: "DP_STEP", sectionTitle: "Backup" });
   s.addText("Step 4 · Environments tab", { placeholder: "kicker" });
   s.addText("Spot config drift between environments", { placeholder: "title" });
   win = addWindow(s, img.envs, M, 1.7, WIN_W, "localhost:3000", "Environment variables with only drift shown");
-  mark(s, win, MARKS.envs[1], 1, "tr");
-  mark(s, win, MARKS.envs[2], 2, "tr");
-  mark(s, win, MARKS.envs[3], 3);
+  mark(s, win, layoutPx(MARKS.envs[1], img.envs), 1, "tr");
+  mark(s, win, layoutPx(MARKS.envs[2], img.envs), 2, "tr");
+  mark(s, win, layoutPx(MARKS.envs[3], img.envs), 3);
   end = instructions(s, [
     { n: 1, head: "Show only what differs", body: "All 7 variables differ somewhere across development, staging and production." },
     { n: 2, head: "Catch missing variables", body: "Production has no FEATURE_ONE_CLICK_PAY, so one-click pay is off there.", lines: 3 },
@@ -515,15 +646,15 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
   note(s, "Load any .env file under Load or replace an environment.", COL_X, end + 0.1, COL_W, 0.5);
   s.addNotes("Tick Only drift. Production is missing a feature flag, dev runs a smaller DB pool, and the Stripe key differs everywhere without its value ever being shown.");
 
-  // ── 12. Step 5 ──────────────────────────────────────
-  s = pres.addSlide({ masterName: "DP_STEP", sectionTitle: "How to use" });
+  // ── Backup: step 5 ──────────────────────────────
+  s = pres.addSlide({ masterName: "DP_STEP", sectionTitle: "Backup" });
   s.addText("Step 5 · Deploys tab", { placeholder: "kicker" });
   s.addText("See what's live where, record deploys", { placeholder: "title" });
   win = addWindow(s, img.deploys, M, 1.7, WIN_W, "localhost:3000", "Deploys tab after recording a rollback");
-  mark(s, win, MARKS.deploys[1], 1);
-  mark(s, win, MARKS.deploys[2], 2);
-  mark(s, win, MARKS.deploys[3], 3, "l");
-  mark(s, win, MARKS.deploys[4], 4);
+  mark(s, win, layoutPx(MARKS.deploys[1], img.deploys), 1);
+  mark(s, win, layoutPx(MARKS.deploys[2], img.deploys), 2);
+  mark(s, win, layoutPx(MARKS.deploys[3], img.deploys), 3, "l");
+  mark(s, win, layoutPx(MARKS.deploys[4], img.deploys), 4);
   instructions(s, [
     { n: 1, head: "Record a deploy", body: "Here: Inderjeet rolls checkout-api back to v1.9.4." },
     { n: 2, head: "See what's waiting", body: "Staging builds not yet in production are flagged." },
@@ -532,8 +663,8 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
   ], COL_X, 1.85, COL_W);
   s.addNotes("Inderjeet rolls checkout-api back to v1.9.4. The deploy goes through the Node.js orchestrator, which records it in Python and adds a line to the logs, so the matrix, history and log stream all agree.");
 
-  // ── 13. Step 6 ──────────────────────────────────────
-  s = pres.addSlide({ masterName: "DP_STEP", sectionTitle: "How to use" });
+  // ── Backup: step 6 ──────────────────────────────
+  s = pres.addSlide({ masterName: "DP_STEP", sectionTitle: "Backup" });
   s.addText("Step 6 · Incidents panel", { placeholder: "kicker" });
   s.addText("Resolve it and close the loop", { placeholder: "title" });
   // The panel is too tall for one slide, so show its two real halves side by side.
@@ -564,9 +695,8 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
   ], colX, 1.85, W - M - colX);
   s.addNotes("Live, click Healthy on the checkout-api control page, then Run checks: checkout-api turns green and its incident moves to Recently resolved by itself. Resolve the others by hand, or open one with New.");
 
-  // ── 14. Vision and MCP ──────────────────────────────
-  pres.addSection({ title: "Under the hood" });
-  s = pres.addSlide({ masterName: "DP_CONTENT", sectionTitle: "Under the hood" });
+  // ── Backup: Vision and MCP ──────────────────────────
+  s = pres.addSlide({ masterName: "DP_CONTENT", sectionTitle: "Backup" });
   s.addText("Every method is also a package and an AI tool", { placeholder: "title" });
   addWindow(s, img.vision, M, 1.6, 7.6, "localhost:80/GV", "Graftcode Vision listing HealthChecker methods");
   const extras = [
@@ -587,33 +717,8 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
   }
   s.addNotes("Graftcode Vision is generated from the code: here are HealthChecker's eight methods, with docstrings and typed parameters. The same methods are packages for six package managers and MCP tools for AI agents.");
 
-  // ── 15. Lessons ─────────────────────────────────────
-  s = pres.addSlide({ masterName: "DP_CONTENT", sectionTitle: "Under the hood" });
-  s.addText("What we learned building on Graftcode", { placeholder: "title" });
-  const lessons = [
-    ["LuBug", HEX.accent3, "Default arguments were dropped", "The generated JavaScript client sent each parameter's default value, whatever the caller passed. Log filters silently did nothing.", "Public Python methods take no default values."],
-    ["LuKeyRound", HEX.accent4, "Registry IDs change on restart", "Without a project key, every gateway run publishes its packages under a new registry address.", "The Node.js container reads /registry at startup and installs the current package."],
-    ["LuBraces", HEX.accent5, "No dict in public signatures", "One public helper typed with dict blocked package generation for the whole module.", "Storage helpers are private; dashboard methods return JSON strings."],
-  ];
-  const lessonW = (CONTENT_W - 2 * 0.3) / 3;
-  for (const [i, [ic, hex, head, problem, fix]] of lessons.entries()) {
-    const x = M + i * (lessonW + 0.3);
-    s.addShape(S.ROUNDED_RECTANGLE, { x, y: 1.6, w: lessonW, h: 4.95, rectRadius: 0.12, fill: { color: PANEL }, line: { color: MUTED, transparency: 82, width: 0.75 }, shadow: shadow(), objectName: `${head} card` });
-    await iconDisc(s, ic, hex, x + 0.3, 1.85, 0.6, head);
-    s.addText(head, { x: x + 0.3, y: 2.6, w: lessonW - 0.6, h: 0.75, fontSize: 18, bold: true, color: TEXT, margin: 0, valign: "top", isTextBox: true, objectName: `${head} heading` });
-    s.addText(problem, { x: x + 0.3, y: 3.4, w: lessonW - 0.6, h: 1.4, fontSize: 14, color: MUTED, margin: 0, valign: "top", isTextBox: true, objectName: `${head} problem` });
-    s.addText(
-      [
-        { text: "What we did", options: { bold: true, color: schemeFor(hex), fontSize: 12, breakLine: true } },
-        { text: fix, options: { color: TEXT, fontSize: 14 } },
-      ],
-      { x: x + 0.3, y: 4.95, w: lessonW - 0.6, h: 1.4, margin: 0, valign: "top", paraSpaceAfter: 3, isTextBox: true, objectName: `${head} fix` }
-    );
-  }
-  s.addNotes("Three things we hit and worked around. The first is a bug in the JavaScript client generator: for a Python parameter with a default value, the generated call passes the default instead of the argument. Worth showing the Graftcode team.");
-
-  // ── 16. Getting started ─────────────────────────────
-  s = pres.addSlide({ masterName: "DP_CONTENT", sectionTitle: "Under the hood" });
+  // ── Backup: run it ──────────────────────────────────
+  s = pres.addSlide({ masterName: "DP_CONTENT", sectionTitle: "Backup" });
   s.addText("Run it in two commands", { placeholder: "title" });
   codePanel(s, {
     x: M, y: 1.6, w: 6.9, h: 2.9, label: "Terminal", label2: MUTED,
@@ -656,34 +761,10 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
   );
   s.addNotes("Two commands get a fresh demo running. The table lists where everything lives, including Vision and the MCP endpoints.");
 
-  // ── 17. Close ───────────────────────────────────────
-  pres.addSection({ title: "Close" });
-  s = pres.addSlide({ masterName: "DP_TITLE", sectionTitle: "Close" });
-  addLogo(s, M, 1.3);
-  s.addText("Thank you", { placeholder: "title" });
-  s.addText("DevPulse: one screen for uptime, logs, config and deploys. Questions welcome.", { placeholder: "body" });
-  const takeaways = [
-    ["Incidents that explain themselves", "Failures open incidents automatically, naming the last deploy."],
-    ["Two languages, zero API code", "Python and Node.js call each other's methods through Graftcode."],
-    ["Ready for AI agents", "All 35 methods are MCP tools with no extra code."],
-  ];
-  for (const [i, [head, body]] of takeaways.entries()) {
-    const y = 1.7 + i * 1.5;
-    s.addShape(S.ROUNDED_RECTANGLE, { x: 6.75, y, w: W - M - 6.75, h: 1.25, rectRadius: 0.12, fill: { color: PANEL }, line: { color: MUTED, transparency: 82, width: 0.75 }, shadow: shadow(), objectName: `takeaway ${i + 1} card` });
-    s.addImage({ data: await icon("LuCircleCheck", HEX.accent2), x: 7.0, y: y + 0.32, w: 0.5, h: 0.5, altText: "check", objectName: `takeaway ${i + 1} check` });
-    s.addText(
-      [
-        { text: head, options: { bold: true, color: TEXT, fontSize: 18, breakLine: true } },
-        { text: body, options: { color: MUTED, fontSize: 14 } },
-      ],
-      { x: 7.75, y: y + 0.15, w: W - M - 7.75 - 0.25, h: 0.95, valign: "middle", margin: 0, isTextBox: true, objectName: `takeaway ${i + 1} text` }
-    );
-  }
-  s.addText("Run it: ./scripts/demo.sh", { x: M, y: 5.6, w: 5.6, h: 0.35, fontSize: 14, fontFace: CODE_FONT, color: C.accent1, margin: 0, isTextBox: true, objectName: "run command" });
-  s.addNotes("To sum up: incidents that explain themselves, two languages with no API code between them, and every method ready for AI agents. Thanks, happy to take questions or run the demo live.");
-
   await pres.writeFile({ fileName: OUT });
   await applyTheme(OUT, THEME);
+  const fallbacks = await fillSvgFallbacks(OUT);
+  console.log("svg images with rendered fallbacks:", fallbacks);
   console.log("wrote", OUT);
 })().catch((err) => {
   console.error(err);

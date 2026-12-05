@@ -46,6 +46,8 @@ The demo's `checkout-api` is a stand-in service kept outside this project, in `.
 
 `presentation/DevPulse.pptx` is the pitch deck with a step-by-step usage guide and speaker notes. To rebuild it after changing screenshots in `presentation/screenshots/`: `cd presentation && npm install && npm run build`.
 
+The deck is built for large screens. Icons and the QR code are SVG, and screenshots are captured at 3× (4800×2700, close-ups at 4–5×). Callout positions in `marks.json` are fractions of the page width, so they work at any capture size.
+
 ## What the code looks like
 
 Python, the whole "API" for health checks:

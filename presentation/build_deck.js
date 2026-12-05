@@ -506,14 +506,7 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
       { x: 7.75, y: y + 0.12, w: W - M - 7.75 - 0.25, h: 0.95, valign: "middle", margin: 0, isTextBox: true, objectName: `takeaway ${i + 1} text` }
     );
   }
-  s.addText(
-    [
-      { text: "Next: ", options: { bold: true, color: TEXT } },
-      { text: "Slack and email alerts · login and access control", options: { color: MUTED } },
-    ],
-    { x: 6.75, y: 6.0, w: W - M - 6.75, h: 0.4, fontSize: 14, valign: "middle", margin: 0, isTextBox: true, objectName: "next steps" }
-  );
-  s.addNotes("To sum up: incidents that explain themselves, two languages with no API code between them, and every method ready for AI agents. Next we'd add Slack and email alerts, and login. The QR code opens the repo. Thanks, happy to take questions.");
+  s.addNotes("To sum up: incidents that explain themselves, two languages with no API code between them, and every method ready for AI agents. The QR code opens the repo. Thanks, happy to take questions.");
 
   // ── Backup: how to use ──────────────────────────────
   pres.addSection({ title: "Backup" });
@@ -619,12 +612,12 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
   mark(s, win, layoutPx(MARKS.envs[2], img.envs), 2, "tr");
   mark(s, win, layoutPx(MARKS.envs[3], img.envs), 3);
   end = instructions(s, [
-    { n: 1, head: "Show only what differs", body: "All 7 variables differ somewhere across development, staging and production." },
+    { n: 1, head: "Show only what differs", body: "3 of 9 variables differ across development, staging and production. The other 6 match." },
     { n: 2, head: "Catch missing variables", body: "Production has no FEATURE_ONE_CLICK_PAY, so one-click pay is off there.", lines: 3 },
     { n: 3, head: "Secrets stay hidden", body: "Values are masked, but drift is still flagged." },
   ], COL_X, 1.85, COL_W);
   note(s, "Load any .env file under Load or replace an environment.", COL_X, end + 0.1, COL_W, 0.5);
-  s.addNotes("Tick Only drift. Production is missing a feature flag, dev runs a smaller DB pool, and the Stripe key differs everywhere without its value ever being shown.");
+  s.addNotes("Tick Only drift: 3 of 9 variables are left. Production is missing the one-click-pay flag the new payment flow needs, Sentry is only set up in production, and the Stripe key differs everywhere without its value ever being shown.");
 
   // ── Backup: step 5 ──────────────────────────────
   s = pres.addSlide({ masterName: "DP_STEP", sectionTitle: "Backup" });

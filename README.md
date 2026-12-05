@@ -4,6 +4,8 @@ One dashboard for the four things a dev team checks every day: **is it up**, **w
 
 It's built for the *Build Without APIs* hackathon. Two backends in two languages talk to each other and to the browser through Graftcode. No REST routes, controllers, DTOs, HTTP clients or `fetch()` calls are written anywhere.
 
+**Slides:** [`presentation/DevPulse.pptx`](presentation/DevPulse.pptx) ([download](presentation/DevPulse.pptx?raw=true)), the pitch deck with a step-by-step usage guide and speaker notes.
+
 ```
 Browser ──Graft──▶ Node.js orchestrator ──Graft──▶ Python engine
    └──────────────────────Graft─────────────────────────┘
@@ -46,7 +48,7 @@ The demo's `checkout-api` is a stand-in service kept outside this project, in `.
 
 ## Slides
 
-`presentation/DevPulse.pptx` is the pitch deck with a step-by-step usage guide and speaker notes. To rebuild it after changing screenshots in `presentation/screenshots/`: `cd presentation && npm install && npm run build`.
+[`presentation/DevPulse.pptx`](presentation/DevPulse.pptx) is the pitch deck with a step-by-step usage guide and speaker notes. To rebuild it after changing screenshots in `presentation/screenshots/`: `cd presentation && npm install && npm run build`.
 
 The deck is built for large screens. Icons and the QR code are SVG, and screenshots are captured at 3× (4800×2700, close-ups at 4–5×). Callout positions in `marks.json` are fractions of the page width, so they work at any capture size.
 

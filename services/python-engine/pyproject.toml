@@ -1,0 +1,6 @@
+[project]
+name = "devpulse-engine"
+version = "1.0.0"
+requires-python = ">=3.10"
+description = "DevPulse analytics engine — health checks, log parsing, env diffing, git analysis"
+dependencies = ["requests"]

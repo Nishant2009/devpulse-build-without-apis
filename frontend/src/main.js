@@ -69,6 +69,33 @@ function formData(form) {
   return Object.fromEntries(new FormData(form).entries());
 }
 
+// ── theme ────────────────────────────────────────────────
+const THEME_KEY = "devpulse-theme";
+const themeButton = $("#theme-toggle");
+const systemLight = matchMedia("(prefers-color-scheme: light)");
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  const label = `Switch to ${theme === "dark" ? "light" : "dark"} mode`;
+  themeButton.setAttribute("aria-label", label);
+  themeButton.title = label;
+}
+
+function savedTheme() {
+  try { return localStorage.getItem(THEME_KEY); } catch { return null; }
+}
+
+applyTheme(document.documentElement.dataset.theme || "dark");
+themeButton.addEventListener("click", () => {
+  const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  applyTheme(theme);
+  try { localStorage.setItem(THEME_KEY, theme); } catch {}
+});
+// Follow the system setting until a theme has been picked here.
+systemLight.addEventListener("change", (e) => {
+  if (!savedTheme()) applyTheme(e.matches ? "light" : "dark");
+});
+
 // ── overview ─────────────────────────────────────────────
 async function loadOverview() {
   const o = await orchestrator(() => parsed(Ops.overview()));
@@ -94,17 +121,16 @@ async function loadOverview() {
 function ticks(history) {
   const slots = 30, step = 6, bar = 3, h = 32;
   const max = Math.max(1, ...history.filter((p) => p.status !== "down").map((p) => p.ms));
-  const color = { up: "#4cc38a", degraded: "#e2a03f", down: "#e5484d" };
   const offset = slots - history.length;
   const marks = [];
   for (let i = 0; i < slots; i++) {
     const p = history[i - offset];
     if (!p) {
-      marks.push(`<rect x="${i * step}" y="${h - 2}" width="${bar}" height="2" rx="1" fill="rgba(237,237,237,0.12)"/>`);
+      marks.push(`<rect class="t-empty" x="${i * step}" y="${h - 2}" width="${bar}" height="2" rx="1"/>`);
       continue;
     }
     const th = p.status === "down" ? h : Math.max(4, Math.round((p.ms / max) * h));
-    marks.push(`<rect x="${i * step}" y="${h - th}" width="${bar}" height="${th}" rx="1" fill="${color[p.status] || "#85858b"}"/>`);
+    marks.push(`<rect class="t-${esc(p.status)}" x="${i * step}" y="${h - th}" width="${bar}" height="${th}" rx="1"/>`);
   }
   return `<svg class="ticks" viewBox="0 0 ${slots * step - (step - bar)} ${h}" preserveAspectRatio="none" role="img" aria-label="Last ${history.length} checks">${marks.join("")}</svg>`;
 }

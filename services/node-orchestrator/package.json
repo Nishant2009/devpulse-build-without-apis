@@ -1,0 +1,6 @@
+{
+  "name": "devpulse-orchestrator",
+  "version": "1.0.0",
+  "description": "DevPulse orchestrator: incidents and cross-module workflows on top of the Python engine",
+  "main": "index.js"
+}

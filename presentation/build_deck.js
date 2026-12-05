@@ -327,16 +327,21 @@ const CROP_APP_TOAST = { left: 96, top: 0, width: 1496, height: 880 };
     s.addText(name, { x: x + 0.3, y: 2.85, w: cardW - 0.6, h: 0.45, fontSize: 20, bold: true, color: TEXT, margin: 0, valign: "middle", isTextBox: true, objectName: `${name} name` });
     s.addText(q, { x: x + 0.3, y: 3.35, w: cardW - 0.6, h: 1.0, fontSize: 18, italic: true, color: schemeFor(hex), margin: 0, valign: "top", isTextBox: true, objectName: `${name} question` });
   }
-  s.addShape(S.ROUNDED_RECTANGLE, { x: M, y: 5.0, w: CONTENT_W, h: 1.45, rectRadius: 0.12, fill: { color: C.accent1, transparency: 88 }, line: { color: C.accent1, transparency: 60, width: 0.75 }, objectName: "glue callout" });
+  s.addShape(S.ROUNDED_RECTANGLE, { x: M, y: 5.0, w: CONTENT_W, h: 1.45, rectRadius: 0.12, fill: { color: C.accent2, transparency: 90 }, line: { color: C.accent2, transparency: 55, width: 0.75 }, objectName: "glue callout" });
+  s.addImage({ data: await icon("LuCircleCheck", HEX.accent2), x: M + 0.4, y: 5.45, w: 0.55, h: 0.55, altText: "check", objectName: "glue check" });
+  const skipped = ["REST endpoints", "DTOs", "HTTP clients", "API docs"];
   s.addText(
     [
-      { text: "And wiring tools and services together is its own project: ", options: { color: TEXT } },
-      { text: "REST endpoints, DTOs, HTTP clients and API docs in every service.", options: { color: TEXT, bold: true } },
-      { text: " That glue is a lot of code, and none of it is the product.", options: { color: MUTED } },
+      { text: "DevPulse puts all four on one screen, with no API code between its parts.", options: { color: TEXT, bold: true, fontSize: 20, breakLine: true } },
+      { text: "Skipped thanks to Graftcode:   ", options: { color: MUTED } },
+      ...skipped.flatMap((t, i) => [
+        { text: t, options: { color: MUTED, strike: "sngStrike" } },
+        ...(i < skipped.length - 1 ? [{ text: "   ·   ", options: { color: MUTED, transparency: 50 } }] : []),
+      ]),
     ],
-    { x: M + 0.4, y: 5.15, w: CONTENT_W - 0.8, h: 1.15, fontSize: 18, valign: "middle", margin: 0, isTextBox: true, objectName: "glue text" }
+    { x: M + 1.25, y: 5.15, w: CONTENT_W - 1.65, h: 1.15, fontSize: 17, valign: "middle", margin: 0, paraSpaceAfter: 6, isTextBox: true, objectName: "glue text" }
   );
-  s.addNotes("When an alert fires, you jump between an uptime monitor, a log viewer, .env files and deploy history to piece together what happened. And building a tool that connects them normally means writing API plumbing between every part.");
+  s.addNotes("When an alert fires, you jump between an uptime monitor, a log viewer, .env files and deploy history to piece together what happened. Connecting tools like these normally means writing API plumbing between every part. DevPulse brings all four together, and Graftcode lets us skip that plumbing: no REST endpoints, DTOs, HTTP clients or API docs.");
 
   // ── 3. One screen, incidents that name their cause ──
   s = pres.addSlide({ masterName: "DP_CONTENT", sectionTitle: "Pitch" });

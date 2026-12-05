@@ -1,0 +1,17 @@
+{
+  "name": "devpulse-frontend",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "devDependencies": {
+    "vite": "^7.0.0"
+  },
+  "dependencies": {
+    "@graft/npm-devpulse-orchestrator": "^1.0.0",
+    "@graft/pypi-devpulse-engine": "^1.0.0"
+  }
+}

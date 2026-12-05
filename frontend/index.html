@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DevPulse · Developer Operations Hub</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="11" width="3" height="6" rx="1" fill="currentColor"/><rect x="8.5" y="7" width="3" height="10" rx="1" fill="currentColor"/><rect x="14" y="3" width="3" height="14" rx="1" fill="currentColor"/></svg>
+        <h1>DevPulse</h1>
+        <p>Uptime, logs, config drift and deploys in one place</p>
+      </div>
+      <div class="links">
+        <div class="link" id="link-engine"><span class="pip"></span>Python engine <code>:80</code></div>
+        <div class="link" id="link-orchestrator"><span class="pip"></span>Node.js orchestrator <code>:81</code></div>
+      </div>
+    </header>
+
+    <section class="kpis" id="kpis">
+      <div class="kpi"><label>Services up</label><strong id="kpi-services">–</strong><span id="kpi-services-sub">&nbsp;</span></div>
+      <div class="kpi"><label>Open incidents</label><strong id="kpi-incidents">–</strong><span id="kpi-incidents-sub">&nbsp;</span></div>
+      <div class="kpi"><label>Log errors</label><strong id="kpi-errors">–</strong><span id="kpi-errors-sub">&nbsp;</span></div>
+      <div class="kpi"><label>Config drift</label><strong id="kpi-drift">–</strong><span id="kpi-drift-sub">&nbsp;</span></div>
+      <div class="kpi"><label>Last deploy</label><strong id="kpi-deploy">–</strong><span id="kpi-deploy-sub">&nbsp;</span></div>
+    </section>
+
+    <div class="layout">
+      <main>
+        <nav class="tabs" role="tablist">
+          <button class="tab active" data-tab="status">Status</button>
+          <button class="tab" data-tab="logs">Logs</button>
+          <button class="tab" data-tab="envs">Environments</button>
+          <button class="tab" data-tab="deploys">Deploys</button>
+        </nav>
+
+        <section class="panel" id="tab-status">
+          <div class="toolbar">
+            <form id="form-service" class="inline-form">
+              <input name="name" placeholder="Service name" required />
+              <input name="url" placeholder="https://api.example.com/health" required />
+              <button class="btn ghost" type="submit">Add service</button>
+            </form>
+            <button class="btn primary" id="btn-run-checks">
+              <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+              Run checks
+            </button>
+          </div>
+          <p class="hint">Run checks asks the Node.js orchestrator to check every service in the Python engine. Failures open an incident, and recoveries close it.</p>
+          <div class="svc-grid" id="services"></div>
+        </section>
+
+        <section class="panel hidden" id="tab-logs">
+          <div class="split">
+            <div class="card">
+              <h2>Ingest logs</h2>
+              <form id="form-ingest" class="stack">
+                <input name="source" placeholder="Source, e.g. api-server" required />
+                <textarea name="text" rows="8" placeholder="Paste log lines; severity is detected per line" required></textarea>
+                <button class="btn primary" type="submit">Ingest</button>
+              </form>
+              <h3 class="sub">By source</h3>
+              <div id="log-sources" class="bars"></div>
+            </div>
+            <div class="card grow">
+              <div class="row">
+                <div class="chips" id="log-filters">
+                  <button class="chip active" data-sev="all">All <b id="cnt-all">0</b></button>
+                  <button class="chip err" data-sev="error">Error <b id="cnt-error">0</b></button>
+                  <button class="chip warn" data-sev="warning">Warning <b id="cnt-warning">0</b></button>
+                  <button class="chip info" data-sev="info">Info <b id="cnt-info">0</b></button>
+                </div>
+                <input id="log-search" class="search" type="search" placeholder="Search" aria-label="Search log messages" />
+              </div>
+              <div id="log-list" class="log-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel hidden" id="tab-envs">
+          <div class="card">
+            <div class="row">
+              <h2>Variables across environments</h2>
+              <label class="toggle"><input type="checkbox" id="only-drift" /> Only drift</label>
+            </div>
+            <p class="hint" id="env-summary"></p>
+            <div class="table-wrap"><table class="matrix" id="env-matrix"></table></div>
+          </div>
+          <details class="card loader">
+            <summary><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>Load or replace an environment</summary>
+            <form id="form-env" class="stack">
+              <input name="env" placeholder="Name, e.g. production" required />
+              <textarea name="text" rows="8" placeholder="KEY=value, one per line (.env format)" required></textarea>
+              <button class="btn primary" type="submit">Load</button>
+            </form>
+          </details>
+        </section>
+
+        <section class="panel hidden" id="tab-deploys">
+          <div class="split">
+            <div class="card">
+              <h2>Record deploy</h2>
+              <form id="form-deploy" class="stack">
+                <input name="service" placeholder="Service, e.g. api-server" required />
+                <div class="pair">
+                  <select name="environment">
+                    <option value="development">development</option>
+                    <option value="staging">staging</option>
+                    <option value="production" selected>production</option>
+                  </select>
+                  <input name="version" placeholder="v1.2.3" required />
+                </div>
+                <input name="by" placeholder="Deployed by" required />
+                <input name="changes" placeholder="What changed (optional)" />
+                <button class="btn primary" type="submit">Record deploy</button>
+              </form>
+              <p class="hint">Recorded through the Node.js orchestrator, which also writes the deploy into the log stream.</p>
+            </div>
+            <div class="card grow">
+              <h2>What's live where</h2>
+              <div class="table-wrap"><table class="matrix" id="deploy-matrix"></table></div>
+              <h3 class="sub">History</h3>
+              <ol class="timeline" id="deploy-timeline"></ol>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <aside class="rail">
+        <div class="card">
+          <div class="row">
+            <h2>Incidents<span class="count" id="inc-count">0</span></h2>
+            <button class="btn ghost sm" id="btn-new-incident">New</button>
+          </div>
+          <form id="form-incident" class="stack hidden">
+            <input name="service" placeholder="Service" required />
+            <input name="title" placeholder="What's wrong?" required />
+            <select name="severity">
+              <option value="critical">Critical</option>
+              <option value="warning" selected>Warning</option>
+              <option value="info">Info</option>
+            </select>
+            <textarea name="description" rows="2" placeholder="Details (optional)"></textarea>
+            <button class="btn primary" type="submit">Open incident</button>
+          </form>
+          <div id="incidents" class="incidents"></div>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="wiring">
+      <span class="hop">Browser</span>
+      <span class="arrow">→</span>
+      <span class="hop">Node.js orchestrator</span>
+      <span class="arrow">→</span>
+      <span class="hop">Python engine</span>
+      <span>connected through Graftcode</span>
+      <div class="facts">
+        <span><b>0</b> REST endpoints</span>
+        <span><b>0</b> fetch() calls</span>
+      </div>
+    </footer>
+  </div>
+
+  <div class="toasts" id="toasts"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

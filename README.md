@@ -6,6 +6,7 @@ It's built for the *Build Without APIs* hackathon. Two backends in two languages
 
 - **Live demo:** https://devpulse.edcloud.dpdns.org (served from the presenter's machine during the hackathon, so it may be offline later)
 - **Slides:** [Google Slides](https://docs.google.com/presentation/d/1q-qkmT9YDmNbpoUo3QA8DonDYdx1P9gt3pbA-gc2SX4/edit?usp=sharing) · [`presentation/DevPulse.pptx`](presentation/DevPulse.pptx) ([download](presentation/DevPulse.pptx?raw=true)), the pitch deck with a step-by-step usage guide and speaker notes
+- **Video:** [DevPulse explained in 5 minutes](https://drive.google.com/file/d/1flHpw3_5TvQ-SnfbuUgPDygEHKMiPmPy/view?usp=sharing), a narrated overview made with Gemini Notebook from this repo and the deck
 
 ```
 Browser ──Graft──▶ Node.js orchestrator ──Graft──▶ Python engine
